@@ -4548,3 +4548,52 @@ a.pl-dir__main:hover .pl-dir__name { color: var(--accent); }
 .pub-sponsors__track > .pub-sponsor.is-original img {
   filter: none;
 }
+
+/* ============================================================
+   Bootstrap component theming — tables & dropdowns (global)
+   Bootstrap's .table and .dropdown-menu ship with a hard-coded
+   light palette and the app never sets data-bs-theme, so in dark
+   mode they leaked white (e.g. the bracket same-group comparison
+   table header and the "Mover" pair dropdown). These map Bootstrap's
+   own component variables onto our theme tokens, which already flip
+   between light/dark via [data-theme], so one block covers both
+   themes with no dark-only duplication. Light mode is unchanged.
+   ============================================================ */
+
+/* --- Tables ------------------------------------------------------------- */
+.table {
+  --bs-table-color:        var(--text);
+  --bs-table-bg:           transparent;        /* let the themed card/surface show through */
+  --bs-table-border-color: var(--border);
+  --bs-table-striped-color: var(--text);
+  --bs-table-striped-bg:   var(--bg-subtle);
+  --bs-table-active-color: var(--text);
+  --bs-table-active-bg:    var(--bg-subtle);
+  --bs-table-hover-color:  var(--text);
+  --bs-table-hover-bg:     color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+  border-color: var(--border);
+}
+.table > :not(caption) > * > * {
+  border-bottom-color: var(--border);
+}
+.table > thead {
+  color: var(--text-muted);
+}
+
+/* --- Dropdown menus ----------------------------------------------------- */
+.dropdown-menu {
+  --bs-dropdown-color:             var(--text);
+  --bs-dropdown-bg:                var(--surface);
+  --bs-dropdown-border-color:      var(--border);
+  --bs-dropdown-link-color:        var(--text);
+  --bs-dropdown-link-hover-color:  var(--accent);
+  --bs-dropdown-link-hover-bg:     var(--bg-subtle);
+  --bs-dropdown-link-active-color: var(--text);
+  --bs-dropdown-link-active-bg:    var(--accent-soft);
+  --bs-dropdown-link-disabled-color: var(--text-faint);
+  --bs-dropdown-header-color:      var(--text-muted);
+  --bs-dropdown-divider-bg:        var(--border);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
