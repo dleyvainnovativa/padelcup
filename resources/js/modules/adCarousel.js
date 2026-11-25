@@ -19,6 +19,52 @@ export function initAdCarousel() {
   );
 }
 
+// Count an ad impression when its slide is actually shown (≥50% visible).
+// Fires a GET beacon to the per-tournament impression endpoint, once per ad.
+// Because public pages auto-refresh every ~60s, a raw count would inflate on an
+// idle tab, so each ad is throttled to once per 30 min per browser (aligns with
+// the ~30-min session window). Clones made by the carousel are skipped.
+export function initAdImpressions() {
+  const ads = document.querySelectorAll(
+    '.pub-ad[data-ad-impression]:not(.pub-ad--clone):not([data-clone])'
+  );
+  if (!ads.length || !('IntersectionObserver' in window)) return;
+
+  const THROTTLE_MS = 30 * 60 * 1000;
+  const throttled = (url) => {
+    try {
+      const k = 'adimp:' + url;
+      const last = +(localStorage.getItem(k) || 0);
+      if (Date.now() - last < THROTTLE_MS) return true;
+      localStorage.setItem(k, String(Date.now()));
+      return false;
+    } catch {
+      return false; // storage blocked → just count it
+    }
+  };
+  const beacon = (url) => {
+    try {
+      fetch(url, { method: 'GET', keepalive: true, cache: 'no-store' });
+    } catch {
+      new Image().src = url;
+    }
+  };
+
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting || e.intersectionRatio < 0.5) return;
+        io.unobserve(e.target);
+        const url = e.target.getAttribute('data-ad-impression');
+        if (url && !throttled(url)) beacon(url);
+      });
+    },
+    { threshold: [0.5] }
+  );
+
+  ads.forEach((el) => io.observe(el));
+}
+
 // Sponsors reuse the exact same logic — just different item/clone classes.
 export function initSponsorCarousel() {
   document.querySelectorAll('[data-sponsor-carousel]').forEach((track) =>

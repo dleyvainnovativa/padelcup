@@ -88,6 +88,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('pairs/{pair}/pago-jugador', [PairController::class, 'setPlayerPayment'])->name('pairs.playerPayment');
             Route::post('pairs/{pair}/lider', [PairController::class, 'toggleLeader'])->name('pairs.leader');
             Route::delete('pairs/{pair}', [PairController::class, 'destroy'])->name('pairs.destroy');
+            Route::post('pairs/{pair}/mover', [PairController::class, 'move'])->name('pairs.move');
             Route::patch('pairs/{pair}/nombres', [\App\Http\Controllers\Dashboard\PairController::class, 'updateNames'])->name('pairs.names');
             Route::patch(
                 'pairs/{pair}/sustituir',
@@ -308,6 +309,7 @@ Route::get('/torneos', [\App\Http\Controllers\PublicTournamentController::class,
 Route::get('/t/{tournament}/cambios', [\App\Http\Controllers\PublicTournamentController::class, 'changes'])->name('public.changes');
 Route::get('/t/{tournament}/categorias/{category}/cambios', [\App\Http\Controllers\PublicTournamentController::class, 'categoryChanges'])->name('public.category.changes');
 Route::get('/anuncio/{ad}/clic', [\App\Http\Controllers\Admin\AdController::class, 'click'])->name('ads.click');
+Route::get('/anuncio/{ad}/impresion', [\App\Http\Controllers\Admin\AdController::class, 'impression'])->name('ads.impression');
 Route::get('/t/{tournament}', [\App\Http\Controllers\PublicTournamentController::class, 'show'])->name('public.tournament');
 Route::get('/t/{tournament}/quiniela', [\App\Http\Controllers\Public\PredictionController::class, 'leaderboard'])->name('public.predictions.leaderboard');
 Route::get('/t/{tournament}/calendario', [\App\Http\Controllers\PublicTournamentController::class, 'schedule'])->name('public.schedule');

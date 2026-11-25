@@ -22,6 +22,17 @@ class Ad extends Model
         return $this->belongsTo(Tournament::class);
     }
 
+    public function stats()
+    {
+        return $this->hasMany(AdStat::class);
+    }
+
+    /** This ad's impressions/clicks on one tournament's public pages. */
+    public function statsFor(Tournament $tournament): ?AdStat
+    {
+        return $this->stats->firstWhere('tournament_id', $tournament->id);
+    }
+
     public function imageUrl(): ?string
     {
         if (blank($this->image_path)) return null;

@@ -233,4 +233,26 @@ class RegistrationService
             $pair->delete();
         });
     }
+
+    /**
+     * Move a pair (singles = the player) to another category in the SAME
+     * tournament during setup. Detaches it from its origin group (→ sin
+     * asignar), reassigns the pair and its registration — payments ride along on
+     * the registration — and leaves both categories' groups for the manager to
+     * regenerate. The caller validates compatibility (same play format) and that
+     * neither category has results yet.
+     */
+    public function movePair(Pair $pair, Category $destination): void
+    {
+        DB::transaction(function () use ($pair, $destination) {
+            // Drop any group membership so it lands unassigned in the destination.
+            DB::table('group_pair')->where('pair_id', $pair->id)->delete();
+
+            $pair->forceFill(['category_id' => $destination->id])->save();
+
+            if ($pair->registration) {
+                $pair->registration->forceFill(['category_id' => $destination->id])->save();
+            }
+        });
+    }
 }

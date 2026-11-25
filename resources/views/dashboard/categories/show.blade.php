@@ -158,6 +158,14 @@ $belowMin = $occupied < $category->min_pairs;
                     </tr>
                 </thead>
                 <tbody>
+                    @php
+                        // Compatible destinations for "Mover": same tournament, same
+                        // play format, not this category. Only offered during setup.
+                        $moveTargets = $tournament->categories
+                            ->where('id', '!=', $category->id)
+                            ->filter(fn($c) => $c->isSingles() === $category->isSingles())
+                            ->sortBy('name');
+                    @endphp
                     @forelse ($category->pairs as $pair)
                     @php $reg = $pair->registration; @endphp
                     <tr>
@@ -194,6 +202,28 @@ $belowMin = $occupied < $category->min_pairs;
                                 </form>
                                 @endif
                                 @unless($tournament->isLocked())
+                                @if($moveTargets->isNotEmpty())
+                                <div class="dropdown d-inline">
+                                    <button type="button" class="btn btn-soft btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
+                                        title="Mover a otra categoría">
+                                        <i class="fa-solid fa-arrow-right-arrow-left"></i>
+                                    </button>
+                                    <div class="dropdown-menu dropdown-menu-end p-2" style="min-width:230px;">
+                                        <form method="POST" action="{{ route('pairs.move', [$tournament, $category, $pair]) }}">
+                                            @csrf
+                                            <label class="form-label" style="font-size:12px;">Mover «{{ $pair->name() }}» a:</label>
+                                            <select name="destination_category_id" class="form-select form-select-sm mb-2" required>
+                                                <option value="" disabled selected>Elegir categoría…</option>
+                                                @foreach($moveTargets as $target)
+                                                    <option value="{{ $target->id }}">{{ $target->name }}</option>
+                                                @endforeach
+                                            </select>
+                                            <button class="btn btn-accent btn-sm w-100">Mover (queda sin asignar)</button>
+                                            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Regenera los grupos después de mover.</div>
+                                        </form>
+                                    </div>
+                                </div>
+                                @endif
                                 <form method="POST" action="{{ route('pairs.destroy', [$tournament, $category, $pair]) }}"
                                     data-confirm="¿Eliminar esta pareja?" data-confirm-title="Eliminar pareja" data-confirm-variant="danger" data-confirm-ok="Eliminar">
                                     @csrf @method('DELETE')

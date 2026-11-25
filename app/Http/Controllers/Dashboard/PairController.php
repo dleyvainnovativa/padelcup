@@ -103,6 +103,55 @@ class PairController extends Controller
 
         return back()->with('status', 'Pareja eliminada.');
     }
+
+    /**
+     * Move a pair (singles = the player) to another category of the same
+     * tournament, during setup only. Carries the registration + payments and
+     * lands it unassigned in the destination; the manager regenerates groups.
+     */
+    public function move(Request $request, Tournament $tournament, Category $category, Pair $pair)
+    {
+        $this->authorize('update', $category);
+        abort_unless($category->tournament_id === $tournament->id && $pair->category_id === $category->id, 404);
+
+        $data = $request->validate([
+            'destination_category_id' => ['required', 'integer'],
+        ]);
+
+        $destination = Category::where('tournament_id', $tournament->id)
+            ->where('id', '!=', $category->id)
+            ->findOrFail($data['destination_category_id']);
+
+        // Same play format (singles ↔ singles, parejas ↔ parejas).
+        if ($destination->isSingles() !== $category->isSingles()) {
+            return back()->withErrors(['move' => 'Solo puedes mover a una categoría del mismo formato ('
+                . ($category->isSingles() ? 'singles' : 'parejas') . ').']);
+        }
+
+        // Setup only: neither side may have results yet.
+        if ($this->hasResults($category) || $this->hasResults($destination)) {
+            return back()->withErrors(['move' => 'Solo se puede mover en configuración: ni la categoría origen ni la destino deben tener resultados.']);
+        }
+
+        if ($destination->isFull()) {
+            return back()->withErrors(['move' => 'La categoría destino está llena.']);
+        }
+
+        $this->registrations->movePair($pair, $destination);
+
+        return redirect()->route('categories.show', [$tournament, $destination])
+            ->with('status', 'Pareja movida a «' . $destination->name . '» (sin asignar). '
+                . 'Regenera los grupos de ambas categorías para reconstruir los partidos.');
+    }
+
+    /** Has this category any genuinely played match (excludes bye walkovers)? */
+    private function hasResults(Category $category): bool
+    {
+        return $category->matches()
+            ->where('state', \App\Enums\MatchState::Confirmed->value)
+            ->where(fn($q) => $q->where('result_type', '!=', 'walkover')->orWhereNull('result_type'))
+            ->exists();
+    }
     public function updateNames(
         Request $request,
         Tournament $tournament,

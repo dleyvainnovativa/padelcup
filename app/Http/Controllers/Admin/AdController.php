@@ -61,12 +61,30 @@ class AdController extends Controller
     }
 
     /** Public click-through: increment counter, then redirect to the target. */
-    public function click(Ad $ad)
+    public function click(Ad $ad, \Illuminate\Http\Request $request)
     {
-        $ad->increment('clicks');
+        $ad->increment('clicks'); // lifetime counter (back-compat)
+
+        // Per-tournament attribution when the click came from a tournament page.
+        if ($tid = (int) $request->query('t')) {
+            \App\Models\AdStat::bump($ad->id, $tid, 'clicks');
+        }
 
         return $ad->link_url
             ? redirect()->away($ad->link_url)
             : redirect()->back();
+    }
+
+    /**
+     * Record one impression of an ad on a tournament's public pages. Called by a
+     * client-side beacon when the ad slide is actually shown. Returns 204.
+     */
+    public function impression(Ad $ad, \Illuminate\Http\Request $request)
+    {
+        if ($tid = (int) $request->query('t')) {
+            \App\Models\AdStat::bump($ad->id, $tid, 'impressions');
+        }
+
+        return response()->noContent(); // 204
     }
 }

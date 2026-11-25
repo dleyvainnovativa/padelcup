@@ -153,9 +153,25 @@ class AnalyticsController extends Controller
             ];
         }
 
+        // Ads shown on this tournament: per-tournament impressions / clicks / CTR.
+        $ads = \App\Models\Ad::forTournament($tournament)->load('stats');
+        $adRows = $ads->map(function ($ad) use ($tournament) {
+            $s = $ad->statsFor($tournament);
+            $imp = (int) ($s->impressions ?? 0);
+            $clk = (int) ($s->clicks ?? 0);
+            return [
+                'title' => $ad->title ?: ('Anuncio #' . $ad->id),
+                'scope' => $ad->isGlobal() ? 'Global' : 'Torneo',
+                'impressions' => $imp,
+                'clicks' => $clk,
+                'ctr' => $imp > 0 ? $clk / $imp : null,
+            ];
+        })->all();
+
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.analytics.pdf', [
             'tournament' => $tournament,
             'rangeLabel' => $rangeLabel,
+            'ads' => $adRows,
             'overall' => ($overall['error'] ?? false) ? null : $overall,
             'overallPath' => $overallPath,
             'rows' => $rows,

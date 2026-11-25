@@ -1,6 +1,6 @@
 // Public page enhancements: auto-refresh (live), Web Share, and QR generation.
 
-import { initAdCarousel, initSponsorCarousel } from './adCarousel';
+import { initAdCarousel, initSponsorCarousel, initAdImpressions } from './adCarousel';
 
 export function initPublicPages() {
   restoreScroll();       // must run before other init, ASAP on load
@@ -10,6 +10,7 @@ export function initPublicPages() {
   initTabPersistence();
   initAdCarousel();
   initSponsorCarousel();
+  initAdImpressions();
 }
 
 // --- State preservation across the auto-refresh reload --------------

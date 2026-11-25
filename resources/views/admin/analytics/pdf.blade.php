@@ -222,6 +222,41 @@
             @endforeach
         @endif
 
+        @if(! empty($ads))
+            <div class="section">Anuncios</div>
+            <div class="section-note">Impresiones (veces que se mostró el anuncio) y clics en las páginas públicas de este torneo. CTR = clics ÷ impresiones.</div>
+            <table class="cat">
+                <thead>
+                    <tr>
+                        <th>Anuncio</th>
+                        <th>Alcance</th>
+                        <th class="n">Impresiones</th>
+                        <th class="n">Clics</th>
+                        <th class="n">CTR</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @php $tImp = 0; $tClk = 0; @endphp
+                    @foreach($ads as $a)
+                        @php $tImp += $a['impressions']; $tClk += $a['clicks']; @endphp
+                        <tr>
+                            <td>{{ $a['title'] }}</td>
+                            <td>{{ $a['scope'] }}</td>
+                            <td class="n">{{ $fmt($a['impressions']) }}</td>
+                            <td class="n">{{ $fmt($a['clicks']) }}</td>
+                            <td class="n">{{ $a['ctr'] === null ? '—' : number_format($a['ctr'] * 100, 1) . '%' }}</td>
+                        </tr>
+                    @endforeach
+                    <tr>
+                        <td colspan="2"><b>Total</b></td>
+                        <td class="n"><b>{{ $fmt($tImp) }}</b></td>
+                        <td class="n"><b>{{ $fmt($tClk) }}</b></td>
+                        <td class="n"><b>{{ $tImp > 0 ? number_format($tClk / $tImp * 100, 1) . '%' : '—' }}</b></td>
+                    </tr>
+                </tbody>
+            </table>
+        @endif
+
         <div class="section">Definiciones</div>
         <table class="gloss">
             @foreach([
