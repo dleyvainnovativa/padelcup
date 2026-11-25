@@ -16,11 +16,12 @@ class Sponsor extends Model
         'is_active',
         'is_admin',
         'scope',
+        'original_logo',
     ];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'is_admin' => 'boolean'];
+        return ['is_active' => 'boolean', 'is_admin' => 'boolean', 'original_logo' => 'boolean'];
     }
 
     public function tournament()

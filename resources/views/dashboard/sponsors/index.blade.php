@@ -37,6 +37,11 @@
                         <div style="font-size:11px;color:var(--text-faint);margin-top:4px;">JPG, PNG o WEBP, máx 4 MB. Se muestra en el carrusel de la página pública.</div>
                         @error('image')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                     </div>
+                    <div class="form-check form-switch mb-3">
+                        <input type="checkbox" name="original_logo" value="1" id="newOriginalLogo" class="form-check-input" {{ old('original_logo') ? 'checked' : '' }}>
+                        <label class="form-check-label" for="newOriginalLogo" style="font-size:13px;">Logo a color original</label>
+                        <div style="font-size:11px;color:var(--text-faint);margin-top:2px;">Activado: conserva los colores. Desactivado: se oscurece en tema claro.</div>
+                    </div>
                     <button type="submit" class="btn btn-accent btn-sm"><i class="fa-solid fa-plus me-1"></i> Agregar</button>
                 </form>
             </div>
@@ -65,6 +70,14 @@
                         @endif
                     </div>
                     <div class="sponsor-item__actions">
+                        <form method="POST" action="{{ route('sponsors.update', [$tournament, $sponsor]) }}">
+                            @csrf
+                            <input type="hidden" name="original_logo" value="{{ $sponsor->original_logo ? 0 : 1 }}">
+                            <button type="submit" class="btn btn-soft btn-sm {{ $sponsor->original_logo ? 'is-on' : '' }}"
+                                title="{{ $sponsor->original_logo ? 'Logo a color original (activado) — clic para aplicar filtro' : 'Filtro de tema activo — clic para conservar color original' }}">
+                                <i class="fa-solid fa-palette" @if($sponsor->original_logo) style="color:var(--accent);" @endif></i>
+                            </button>
+                        </form>
                         <form method="POST" action="{{ route('sponsors.update', [$tournament, $sponsor]) }}">
                             @csrf
                             <input type="hidden" name="is_active" value="{{ $sponsor->is_active ? 0 : 1 }}">

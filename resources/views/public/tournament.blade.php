@@ -104,9 +104,9 @@
             @foreach($sponsors as $sponsor)
             @php $inner = '<img src="'.$sponsor->imageUrl().'" alt="'.e($sponsor->name).'">'; @endphp
             @if($sponsor->link_url)
-            <a href="{{ $sponsor->link_url }}" target="_blank" rel="noopener" class="pub-sponsor">{!! $inner !!}</a>
+            <a href="{{ $sponsor->link_url }}" target="_blank" rel="noopener" class="pub-sponsor @if($sponsor->original_logo)is-original @endif">{!! $inner !!}</a>
             @else
-            <div class="pub-sponsor">{!! $inner !!}</div>
+            <div class="pub-sponsor @if($sponsor->original_logo)is-original @endif">{!! $inner !!}</div>
             @endif
             @endforeach
         </div>

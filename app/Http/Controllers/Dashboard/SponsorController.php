@@ -38,6 +38,7 @@ class SponsorController extends Controller
             'image_path' => $path,
             'sort_order' => (int) ($tournament->sponsors()->max('sort_order') + 1),
             'is_active' => true,
+            'original_logo' => $request->boolean('original_logo'),
         ]);
 
         return back()->with('status', 'Patrocinador agregado.');
@@ -48,7 +49,18 @@ class SponsorController extends Controller
         $this->authorize('update', $tournament);
         abort_unless($sponsor->tournament_id === $tournament->id, 404);
 
-        $sponsor->update(['is_active' => $request->boolean('is_active')]);
+        // Field-aware: each inline toggle posts only its own field, so flipping
+        // one (visibility / original-logo) never clobbers the other.
+        $updates = [];
+        if ($request->has('is_active')) {
+            $updates['is_active'] = $request->boolean('is_active');
+        }
+        if ($request->has('original_logo')) {
+            $updates['original_logo'] = $request->boolean('original_logo');
+        }
+        if ($updates) {
+            $sponsor->update($updates);
+        }
 
         return back()->with('status', 'Patrocinador actualizado.');
     }

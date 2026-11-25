@@ -4544,3 +4544,7 @@ a.pl-dir__main:hover .pl-dir__name { color: var(--accent); }
 @media (max-width: 760px) {
   .disp--no-court .disp__row { grid-template-columns: .9fr 3fr 1.4fr; }
 }
+
+.pub-sponsors__track > .pub-sponsor.is-original img {
+  filter: none;
+}
