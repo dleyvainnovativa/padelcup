@@ -26,6 +26,7 @@ class Category extends Model
         'advance_per_group',
         'extra_qualifiers',
         'bracket_seeding',
+        'bracket_separation',
         'min_pairs',
         'max_pairs',
         'price_centavos',
@@ -78,6 +79,7 @@ class Category extends Model
             'has_third_place' => 'boolean',
             'public_hidden' => 'boolean',
             'winners_per_group' => 'array',
+            'bracket_separation' => 'array',
         ];
     }
 

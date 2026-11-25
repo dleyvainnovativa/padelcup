@@ -57,6 +57,54 @@
 </div>
 @endif
 
+@if(! empty($separation))
+<div class="alert py-2 px-3 mb-3" style="font-size:13px;border-radius:var(--radius);background:var(--brand-soft, var(--accent-soft));color:var(--text);border:1px solid var(--border);">
+    <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+        <div>
+            <i class="fa-solid fa-wand-magic-sparkles me-1"></i>
+            <strong>Llave ajustada automáticamente</strong> para evitar enfrentamientos del mismo grupo antes de 3.ª ronda:
+            {{ $separation['fixed'] }} {{ $separation['fixed'] === 1 ? 'cruce evitado' : 'cruces evitados' }}.
+            @if($separation['residual'] > 0)
+                <span style="color:var(--danger-text);">{{ $separation['residual'] }} no {{ $separation['residual'] === 1 ? 'pudo' : 'pudieron' }} evitarse (no caben en el tamaño de la llave).</span>
+            @endif
+            <div style="color:var(--text-muted);margin-top:2px;">Puedes revertir o reacomodar con «Editar posiciones».</div>
+        </div>
+        <button type="button" class="btn btn-soft btn-sm" data-bs-toggle="collapse" data-bs-target="#sepCompare" aria-expanded="false">
+            Ver comparación
+        </button>
+    </div>
+    <div class="collapse mt-2" id="sepCompare">
+        <table class="table table-sm mb-0" style="font-size:12px;">
+            <thead>
+                <tr>
+                    <th style="width:2.5rem;">#</th>
+                    <th>Llave original (propuesta)</th>
+                    <th>Llave aplicada (corregida)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($separation['rows'] as $row)
+                <tr>
+                    <td style="color:var(--text-faint);">{{ $row['slot'] + 1 }}</td>
+                    <td @if($row['orig']['collision']) style="background:var(--danger-soft);" title="Mismo grupo" @endif>
+                        {{ $row['orig']['a'] }}@if($row['orig']['ga']) <span class="text-muted">({{ $row['orig']['ga'] }})</span>@endif
+                        <span class="text-muted">vs</span>
+                        {{ $row['orig']['b'] }}@if($row['orig']['gb']) <span class="text-muted">({{ $row['orig']['gb'] }})</span>@endif
+                        @if($row['orig']['collision'])<i class="fa-solid fa-triangle-exclamation ms-1" style="color:var(--danger-text);"></i>@endif
+                    </td>
+                    <td>
+                        {{ $row['corr']['a'] }}@if($row['corr']['ga']) <span class="text-muted">({{ $row['corr']['ga'] }})</span>@endif
+                        <span class="text-muted">vs</span>
+                        {{ $row['corr']['b'] }}@if($row['corr']['gb']) <span class="text-muted">({{ $row['corr']['gb'] }})</span>@endif
+                    </td>
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+</div>
+@endif
+
 @if($matches->isEmpty())
 <div class="tc-card">
     <div class="tc-card__body" style="color:var(--text-muted);">

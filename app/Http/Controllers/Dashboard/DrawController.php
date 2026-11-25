@@ -413,7 +413,57 @@ class DrawController extends Controller
         // has finished but whose pair isn't bound yet. Lets managers preview who
         // would fill each llave slot. (Same map the public bracket uses.)
         $ghostQualifiers = $resolver->mapFor($category);
-        return view('dashboard.brackets.index', compact('tournament', 'category', 'matches', 'groupTags', 'ghostQualifiers'));
+        $separation = $this->separationView($category);
+        return view('dashboard.brackets.index', compact('tournament', 'category', 'matches', 'groupTags', 'ghostQualifiers', 'separation'));
+    }
+
+    /**
+     * Build the "llave ajustada" comparison for the bracket page: the original
+     * (pre-correction) round-1 pairings vs the corrected ones, with same-group
+     * collisions flagged. Returns null when no auto-correction was applied.
+     */
+    private function separationView(Category $category): ?array
+    {
+        $sep = $category->bracket_separation;
+        if (! $sep || empty($sep['moves'])) {
+            return null;
+        }
+
+        // pair id => [name, group letter]
+        $info = [];
+        $groups = $category->groups()->orderBy('position')->orderBy('id')
+            ->with('pairs.player1', 'pairs.player2')->get();
+        foreach ($groups as $i => $group) {
+            $letter = \App\Support\GroupLetter::at($i);
+            foreach ($group->pairs as $pair) {
+                $info[$pair->id] = ['name' => $pair->name(), 'group' => $letter];
+            }
+        }
+        $name = fn($id) => $id ? ($info[$id]['name'] ?? '¿?') : 'BYE';
+        $grp = fn($id) => $id ? ($info[$id]['group'] ?? null) : null;
+
+        $orig = $sep['original'] ?? [];
+        $corr = $sep['corrected'] ?? [];
+        ksort($orig);
+
+        $rows = [];
+        foreach ($orig as $slot => $pairIds) {
+            [$oa, $ob] = $pairIds;
+            [$ca, $cb] = $corr[$slot] ?? [$oa, $ob];
+            $rows[] = [
+                'slot' => (int) $slot,
+                'orig' => ['a' => $name($oa), 'b' => $name($ob), 'ga' => $grp($oa), 'gb' => $grp($ob),
+                    'collision' => $oa && $ob && $grp($oa) !== null && $grp($oa) === $grp($ob)],
+                'corr' => ['a' => $name($ca), 'b' => $name($cb), 'ga' => $grp($ca), 'gb' => $grp($cb)],
+            ];
+        }
+
+        return [
+            'fixed' => (int) ($sep['fixed'] ?? 0),
+            'residual' => (int) (($sep['r1_residual'] ?? 0) + ($sep['r2_residual'] ?? 0)),
+            'moves' => (int) $sep['moves'],
+            'rows' => $rows,
+        ];
     }
 
     /**

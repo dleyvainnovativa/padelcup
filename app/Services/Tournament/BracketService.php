@@ -200,14 +200,18 @@ class BracketService
         $seedOrder = $this->seedPositions($size); // 1-indexed seed at each slot
 
         DB::transaction(function () use ($category, $seedPairIds, $size, $seedOrder) {
-            // Clear existing bracket (group_id null = bracket matches).
+            // Clear existing bracket (group_id null = bracket matches) and reset
+            // the separation gate so a rebuild re-corrects from scratch.
             GameMatch::where('category_id', $category->id)
                 ->whereNull('group_id')->delete();
+            $category->forceFill(['bracket_separation' => null])->save();
 
             $rounds = (int) log($size, 2);
 
             // Build round 1 with byes: a seeded pair vs the slot's opponent.
             // seedOrder gives the seed number (1..size) occupying each position.
+            // Bye auto-advance is deferred until AFTER group-separation may have
+            // rearranged occupants.
             $firstRound = [];
             for ($slot = 0; $slot < $size / 2; $slot++) {
                 $seedTop = $seedOrder[$slot * 2] - 1;       // 0-indexed seed
@@ -216,22 +220,13 @@ class BracketService
                 $pairTop = $seedPairIds[$seedTop] ?? null;  // null = bye
                 $pairBot = $seedPairIds[$seedBot] ?? null;
 
-                $match = GameMatch::create([
+                $firstRound[] = GameMatch::create([
                     'category_id' => $category->id,
                     'round' => 1,
                     'slot' => $slot,
                     'pair_a_id' => $pairTop,
                     'pair_b_id' => $pairBot,
                 ]);
-
-                // A bye: one side empty → the present pair auto-advances.
-                if ($pairTop && ! $pairBot) {
-                    $this->autoWin($match, $pairTop);
-                } elseif ($pairBot && ! $pairTop) {
-                    $this->autoWin($match, $pairBot);
-                }
-
-                $firstRound[] = $match;
             }
 
             // Build subsequent rounds, linking feeders.
@@ -242,22 +237,38 @@ class BracketService
                     $fa = $prev[$slot * 2];
                     $fb = $prev[$slot * 2 + 1];
 
-                    $match = GameMatch::create([
+                    $current[] = GameMatch::create([
                         'category_id' => $category->id,
                         'round' => $round,
                         'slot' => $slot,
                         'feeder_a_id' => $fa->id,
                         'feeder_b_id' => $fb->id,
                     ]);
-                    $current[] = $match;
                 }
                 $prev = $current;
             }
 
-            // Propagate any bye winners already known into round 2 feeders.
-            foreach ($firstRound as $m) {
-                if ($m->winner_pair_id) {
-                    $this->advanceWinner($m->fresh());
+            // Group-separation (pairs are known here, so it runs once right away),
+            // then resolve byes and advance.
+            if ($category->groups()->exists()) {
+                $this->applyGroupSeparation($category, collect($firstRound));
+            }
+
+            $rows = GameMatch::where('category_id', $category->id)
+                ->whereNull('group_id')->where('round', 1)->orderBy('slot')->get();
+
+            foreach ($rows as $m) {
+                if ($m->pair_a_id && ! $m->pair_b_id) {
+                    $this->autoWin($m->fresh(), $m->pair_a_id);
+                } elseif ($m->pair_b_id && ! $m->pair_a_id) {
+                    $this->autoWin($m->fresh(), $m->pair_b_id);
+                }
+            }
+
+            foreach ($rows as $m) {
+                $fresh = $m->fresh();
+                if ($fresh->winner_pair_id) {
+                    $this->advanceWinner($fresh);
                 }
             }
 
@@ -376,6 +387,9 @@ class BracketService
 
         DB::transaction(function () use ($category, $pairings, $rounds) {
             GameMatch::where('category_id', $category->id)->whereNull('group_id')->delete();
+            // Rebuilding the bracket resets the separation gate so the next bind
+            // re-corrects from scratch.
+            $category->forceFill(['bracket_separation' => null])->save();
 
             $firstRound = [];
             foreach ($pairings as $slot => [$labelA, $labelB]) {
@@ -494,29 +508,143 @@ class BracketService
         $seed = $this->seedLabelMap($category, breakTies: true);
         $map = $seed['map'];
 
-        DB::transaction(function () use ($category, $map) {
+        $separation = null;
+
+        DB::transaction(function () use ($category, $map, &$separation) {
             $firstRound = GameMatch::where('category_id', $category->id)
                 ->whereNull('group_id')->where('round', 1)->orderBy('slot')->get();
 
+            // 1) Naive bind: each slot label → the pair that finished there.
             foreach ($firstRound as $m) {
                 $pairA = $m->seed_label_a ? ($map[$m->seed_label_a] ?? null) : null;
                 $pairB = $m->seed_label_b ? ($map[$m->seed_label_b] ?? null) : null;
                 $m->update(['pair_a_id' => $pairA, 'pair_b_id' => $pairB]);
+            }
 
-                if ($pairA && ! $pairB && $m->seed_label_b === 'BYE') {
-                    $this->autoWin($m->fresh(), $pairA);
-                } elseif ($pairB && ! $pairA && $m->seed_label_a === 'BYE') {
-                    $this->autoWin($m->fresh(), $pairB);
+            // 2) Group-separation: ONCE, the first time the bracket binds at
+            //    completion. Rearranges occupants so no two pairs from the same
+            //    group meet before round 3. Skipped on later re-binds so manual
+            //    "editar posiciones" overrides are preserved.
+            if ($category->bracket_separation === null) {
+                $separation = $this->applyGroupSeparation($category, $firstRound);
+            }
+
+            // 3) Byes + advance, on the (possibly rearranged) round-1 slots.
+            $rows = GameMatch::where('category_id', $category->id)
+                ->whereNull('group_id')->where('round', 1)->orderBy('slot')->get();
+
+            foreach ($rows as $m) {
+                if ($m->pair_a_id && ! $m->pair_b_id && $m->seed_label_b === 'BYE') {
+                    $this->autoWin($m->fresh(), $m->pair_a_id);
+                } elseif ($m->pair_b_id && ! $m->pair_a_id && $m->seed_label_a === 'BYE') {
+                    $this->autoWin($m->fresh(), $m->pair_b_id);
                 }
             }
 
-            foreach ($firstRound as $m) {
+            foreach ($rows as $m) {
                 $fresh = $m->fresh();
                 if ($fresh->winner_pair_id) $this->advanceWinner($fresh);
             }
         });
 
-        return ['tie_broken' => $seed['tie'] !== null, 'tie' => $seed['tie']];
+        return ['tie_broken' => $seed['tie'] !== null, 'tie' => $seed['tie'], 'separation' => $separation];
+    }
+
+    /**
+     * Rearrange the just-bound round-1 occupants so two pairs from the same group
+     * can't meet before round 3 (clean round 1 AND 2), staying as close to the
+     * merit seeding as possible. Writes the corrected (label + pair, moved
+     * together like a manual swap) into each slot and records a report on the
+     * category — original pairing, counts, residual — so the manager can compare
+     * both brackets. Applies to group-positional AND overall seeding (it keys off
+     * each resolved pair's real group). Returns the report, or null when there's
+     * nothing to separate.
+     *
+     * @param  \Illuminate\Support\Collection<int,GameMatch>  $firstRound  ordered by slot, pairs already bound
+     */
+    private function applyGroupSeparation(Category $category, $firstRound): ?array
+    {
+        $size = $firstRound->count() * 2;
+        if ($size < 4) {
+            return null; // a 2-slot final can't collide on its own group
+        }
+
+        $pairGroup = $this->pairGroupMap($category);
+
+        // Capture the naive arrangement by bracket position (slot j → 2j / 2j+1).
+        $labelAt = [];
+        $pairAt = [];
+        $groupByPos = [];
+        $original = [];
+        foreach ($firstRound as $m) {
+            $j = (int) $m->slot;
+            $pa = 2 * $j;
+            $pb = 2 * $j + 1;
+            $labelAt[$pa] = $m->seed_label_a;
+            $pairAt[$pa] = $m->pair_a_id;
+            $labelAt[$pb] = $m->seed_label_b;
+            $pairAt[$pb] = $m->pair_b_id;
+            $original[$j] = [$m->pair_a_id, $m->pair_b_id];
+
+            if ($m->pair_a_id && $m->seed_label_a !== 'BYE') {
+                $groupByPos[$pa] = $pairGroup[$m->pair_a_id] ?? ('p' . $m->pair_a_id);
+            }
+            if ($m->pair_b_id && $m->seed_label_b !== 'BYE') {
+                $groupByPos[$pb] = $pairGroup[$m->pair_b_id] ?? ('p' . $m->pair_b_id);
+            }
+        }
+
+        $res = (new GroupSeparationSeeder())->separate($size, $groupByPos);
+        $fixed = ($res['r1_before'] + $res['r2_before']) - ($res['r1_after'] + $res['r2_after']);
+
+        // Apply the corrected arrangement only when it actually moved occupants.
+        $corrected = $original;
+        if ($res['moves'] > 0) {
+            $arr = $res['arrangement']; // finalPos => originalPos
+            foreach ($firstRound as $m) {
+                $j = (int) $m->slot;
+                $pa = 2 * $j;
+                $pb = 2 * $j + 1;
+                $srcA = $arr[$pa] ?? $pa;
+                $srcB = $arr[$pb] ?? $pb;
+                // Label + pair travel together (like a manual swap). Labels may be
+                // null on the direct-build path — keep them verbatim, don't coerce.
+                $m->seed_label_a = $labelAt[$srcA] ?? null;
+                $m->seed_label_b = $labelAt[$srcB] ?? null;
+                $m->pair_a_id = $pairAt[$srcA] ?? null;
+                $m->pair_b_id = $pairAt[$srcB] ?? null;
+                $m->save();
+                $corrected[$j] = [$m->pair_a_id, $m->pair_b_id];
+            }
+        }
+
+        $report = [
+            'checked_at' => now()->toIso8601String(),
+            'moves' => $res['moves'],
+            'fixed' => $fixed,
+            'r1_before' => $res['r1_before'],
+            'r2_before' => $res['r2_before'],
+            'r1_residual' => $res['r1_after'],
+            'r2_residual' => $res['r2_after'],
+            'original' => $res['moves'] > 0 ? $original : null,
+            'corrected' => $res['moves'] > 0 ? $corrected : null,
+        ];
+
+        $category->forceFill(['bracket_separation' => $report])->save();
+
+        return $report;
+    }
+
+    /** pair id => group id, for every pair assigned to a group in this category. */
+    private function pairGroupMap(Category $category): array
+    {
+        $map = [];
+        foreach ($category->groups()->with('pairs')->get() as $group) {
+            foreach ($group->pairs as $pair) {
+                $map[$pair->id] = $group->id;
+            }
+        }
+        return $map;
     }
 
     /**
