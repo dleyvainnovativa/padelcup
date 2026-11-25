@@ -75,6 +75,24 @@ class RankingPlayerDetail
 
         if ($rows->isEmpty()) return null;
 
+        // Distinct categories this player has points in (for the scope filter
+        // on the player page), captured BEFORE any scoping below.
+        $playerCategories = $rows
+            ->groupBy('cat_key')
+            ->map(fn ($g) => ['key' => $g->first()->cat_key, 'label' => $g->first()->cat_name])
+            ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
+
+        // When a specific category scope is requested, narrow EVERY figure
+        // (total, breakdown, per-tournament detail, record) to that category so
+        // the page is consistent with the scoped rank. Falls back to all rows
+        // if the scope matches nothing (e.g. a stale link).
+        if ($scope !== null && $scope !== '' && $scope !== 'all') {
+            $scoped = $rows->filter(fn ($r) => $r->cat_key === $scope)->values();
+            if ($scoped->isNotEmpty()) $rows = $scoped;
+        }
+
         $total = (int) $rows->sum('points');
         $displayName = $rows->first()->player_name ?? '—';
 
@@ -143,6 +161,7 @@ class RankingPlayerDetail
             'sources'      => $sources,
             'record'       => $record,
             'key'          => $key,
+            'categories'   => $playerCategories,
         ];
     }
 

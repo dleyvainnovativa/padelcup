@@ -26,6 +26,16 @@
 
 <div class="tc-card">
     <div class="tc-card__body">
+        @if(count($p['categories'] ?? []) > 1)
+        <div class="rk-cats" style="margin-bottom:16px;">
+            <a href="{{ route('ranking-systems.player', [$system, $p['key'], 'cat' => 'all']) }}"
+                class="rk-cat {{ ($scope === 'all' || $scope === '' || $scope === null) ? 'is-active' : '' }}">Todas</a>
+            @foreach($p['categories'] as $c)
+            <a href="{{ route('ranking-systems.player', [$system, $p['key'], 'cat' => $c['key']]) }}"
+                class="rk-cat {{ $scope === $c['key'] ? 'is-active' : '' }}">{{ $c['label'] }}</a>
+            @endforeach
+        </div>
+        @endif
         @include('dashboard.rankings.partials.player-detail')
     </div>
 </div>

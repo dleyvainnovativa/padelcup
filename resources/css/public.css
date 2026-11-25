@@ -563,3 +563,45 @@
 @media (max-width: 480px) {
   .pred-board__head, .pred-board__row { grid-template-columns: 34px 1fr 70px 56px; padding: 10px 12px; font-size: 14px; }
 }
+
+/* ============================================================
+   Public ranking — instant category filter + name search
+   (rankingFilter.js). Category chips reuse .rk-cat; this adds the
+   search field, the no-results note, and safe show/hide of the
+   per-category boards and rows. Light + dark via theme tokens.
+   ============================================================ */
+.pub-rank__cats { margin-top: 2px; }
+
+.pub-rank__search {
+  position: relative;
+  display: flex; align-items: center;
+  margin: 0 0 16px;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface);
+  padding: 0 12px;
+  transition: border-color .12s, box-shadow .12s;
+}
+.pub-rank__search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.pub-rank__search-icon { color: var(--text-faint); font-size: 14px; }
+.pub-rank__search-input {
+  flex: 1; border: 0; outline: 0; background: transparent;
+  padding: 12px 10px; font-size: 15px; color: var(--text); font-family: inherit;
+}
+.pub-rank__search-input::placeholder { color: var(--text-faint); }
+.pub-rank__search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.pub-rank__search-clear {
+  border: 0; background: transparent; cursor: pointer;
+  color: var(--text-faint); font-size: 15px; padding: 6px; line-height: 1;
+  border-radius: 8px; transition: color .12s, background .12s;
+}
+.pub-rank__search-clear:hover { color: var(--text); background: var(--bg-subtle, #f7f7fb); }
+
+.pub-rank__noresults { text-align: center; color: var(--text-muted); font-size: 14px; padding: 28px 12px; }
+
+/* The hidden attribute must win over the flex/display rules. */
+.pub-rank__board[hidden] { display: none; }
+.pub-rank__row[hidden] { display: none; }
+.pub-rank__search[hidden] { display: none; }

@@ -17,6 +17,17 @@
         </div>
     </div>
 
+    @if(count($p['categories'] ?? []) > 1)
+    <div class="rk-cats pub-rank__player-cats">
+        <a href="{{ route('public.rankings.player', [$system, $p['key'], 'cat' => 'all']) }}"
+            class="rk-cat {{ ($scope === 'all' || $scope === '' || $scope === null) ? 'is-active' : '' }}">Todas</a>
+        @foreach($p['categories'] as $c)
+        <a href="{{ route('public.rankings.player', [$system, $p['key'], 'cat' => $c['key']]) }}"
+            class="rk-cat {{ $scope === $c['key'] ? 'is-active' : '' }}">{{ $c['label'] }}</a>
+        @endforeach
+    </div>
+    @endif
+
     <div class="rk-pd rk-pd--public">
         @include('dashboard.rankings.partials.player-detail', ['hideHeader' => true])
     </div>

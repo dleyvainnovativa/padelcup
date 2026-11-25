@@ -128,6 +128,13 @@ import('./modules/categoryHighlight').then((m) => m.initCategoryHighlight());
   if (document.querySelector('[data-auto-refresh], [data-share], [data-qr]')) {
     import('./modules/publicPages').then((m) => m.initPublicPages());
   }
+
+  // Feature module: public ranking — instant category switch + name search.
+  // Its own gate: the ranking page has no auto-refresh/share/QR, so it is not
+  // covered by the public-pages gate above.
+  if (document.querySelector('[data-ranking-filter]')) {
+    import('./modules/rankingFilter').then((m) => m.initRankingFilter());
+  }
   if (document.querySelector('[data-changes-url]')) {
     import('./modules/publicChanges').then((m) => m.initPublicChanges());
   }

@@ -9,6 +9,11 @@
       $activeTour   ('all' | id string)
       $activeCat    ('all' | category_key)
 
+    Optional:
+      $hideCategories  (bool, default false) — when true, renders ONLY the
+        tournament selector. The public ranking page uses this because it draws
+        its own instant (client-side) category chips + name search instead.
+
     Same query params as before (?tournament, ?cat, ?view=summary). Selecting a
     tournament resets category to 'all' (scope changes); the selects navigate
     on change.
@@ -16,6 +21,7 @@
 @php
     $tour = $activeTour ?? 'all';
     $cat  = $activeCat ?? 'all';
+    $hideCats = $hideCategories ?? false;
     $mkTour = fn($id) => route($routeName, [$system, 'tournament' => $id]);
     $mkCat  = fn($k)  => route($routeName, [$system, 'tournament' => $tour, 'cat' => $k]);
     $summaryUrl = route($routeName, [$system, 'view' => 'summary']);
@@ -38,7 +44,7 @@
         </div>
         @endif
 
-        @if($categories->isNotEmpty())
+        @if(! $hideCats && $categories->isNotEmpty())
         <div class="rk-filter__group">
             <span class="rk-filter__label">Categoría</span>
             <div class="rk-cats">
@@ -68,7 +74,7 @@
         </label>
         @endif
 
-        @if($categories->isNotEmpty())
+        @if(! $hideCats && $categories->isNotEmpty())
         <label class="rk-select">
             <span class="rk-select__label">Categoría</span>
             <select onchange="if(this.value)window.location.href=this.value;">
