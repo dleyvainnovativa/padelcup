@@ -45,6 +45,7 @@
             <tr>
                 <td style="font-weight:600;">
                     <a href="{{ route('ranking-systems.show', $s) }}">{{ $s->name }}</a>
+                    @if($s->admin_managed)<span class="win-badge" style="margin-left:6px;"><i class="fa-solid fa-globe"></i> Global</span>@endif
                 </td>
                 <td>{{ $s->owner_label ?? '—' }}</td>
                 <td style="font-size:12px;">

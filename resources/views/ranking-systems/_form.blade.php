@@ -59,6 +59,25 @@
                     Activo
                 </label>
             </div>
+
+            @if(auth()->user()?->isAdmin())
+            {{-- Admin only: a global/association ranking fed by tournaments from
+                 any manager, invisible to managers, merged by name across them. --}}
+            <div class="col-12">
+                <label class="d-flex align-items-start gap-2"
+                    style="font-size:13px;font-weight:500;cursor:pointer;padding:12px;border:1px solid var(--border);border-radius:var(--radius);">
+                    <input type="checkbox" name="admin_managed" value="1" style="margin-top:3px;"
+                        @checked(old('admin_managed', $system->admin_managed ?? false))>
+                    <span>
+                        <strong><i class="fa-solid fa-globe me-1"></i> Ranking global (gestionado por admin)</strong><br>
+                        <span style="font-weight:400;color:var(--text-muted);">
+                            Puede incluir torneos de <strong>cualquier manager</strong>. Solo los administradores lo ven y lo editan;
+                            los managers no pueden verlo ni modificarlo. Los jugadores se fusionan por nombre entre managers.
+                        </span>
+                    </span>
+                </label>
+            </div>
+            @endif
         </div>
     </div>
 </div>

@@ -19,6 +19,7 @@ class RankingSystem extends Model
         'owner_label',
         'cover_image_path',
         'scope',
+        'admin_managed',
         'stacking',
         'points',
         'is_active',
@@ -26,9 +27,20 @@ class RankingSystem extends Model
     ];
 
     protected $casts = [
-        'points'    => 'array',   // { achievement_key => points }
-        'is_active' => 'boolean',
+        'points'        => 'array',   // { achievement_key => points }
+        'is_active'     => 'boolean',
+        'admin_managed' => 'boolean',
     ];
+
+    /**
+     * An admin-managed ("global"/association) ranking: fed by tournaments from
+     * ANY manager, editable only by admins, invisible to managers, and
+     * aggregated owner-agnostically (same name merges across managers).
+     */
+    public function isAdminManaged(): bool
+    {
+        return (bool) $this->admin_managed;
+    }
 
     /** Tournaments that feed this ranking. Pivot carries finalized_at. */
     public function tournaments(): BelongsToMany

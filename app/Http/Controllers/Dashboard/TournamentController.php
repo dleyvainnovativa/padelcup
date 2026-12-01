@@ -233,6 +233,16 @@ class TournamentController extends Controller
             $payload[$id] = ['finalized_at' => $existing[$id] ?? null];
         }
 
+        // Preserve admin-managed (global) links. A manager can't see or toggle
+        // those, so a plain sync() must NOT detach a global ranking an admin
+        // attached to this tournament.
+        $globalIds = $tournament->rankingSystems()
+            ->where('admin_managed', true)
+            ->pluck('ranking_systems.id');
+        foreach ($globalIds as $id) {
+            $payload[(int) $id] = ['finalized_at' => $existing[$id] ?? null];
+        }
+
         $tournament->rankingSystems()->sync($payload);
     }
     /**

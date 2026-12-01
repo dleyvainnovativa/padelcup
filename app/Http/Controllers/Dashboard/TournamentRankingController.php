@@ -25,8 +25,13 @@ class TournamentRankingController extends Controller
     public function finalize(Request $request, Tournament $tournament, RankingSystem $rankingSystem)
     {
         $this->authorize('update', $tournament);
-        // The system must belong to this manager too.
-        abort_unless($rankingSystem->created_by === $request->user()->id, 403);
+        // Owner of the system, or an admin finalizing a GLOBAL (admin-managed)
+        // system — which may be fed by another manager's tournament.
+        abort_unless(
+            $rankingSystem->created_by === $request->user()->id
+                || ($rankingSystem->admin_managed && $request->user()->isAdmin()),
+            403
+        );
 
         $summary = $this->finalizer->finalize($tournament, $rankingSystem);
 
@@ -45,7 +50,11 @@ class TournamentRankingController extends Controller
     public function revert(Request $request, Tournament $tournament, RankingSystem $rankingSystem)
     {
         $this->authorize('update', $tournament);
-        abort_unless($rankingSystem->created_by === $request->user()->id, 403);
+        abort_unless(
+            $rankingSystem->created_by === $request->user()->id
+                || ($rankingSystem->admin_managed && $request->user()->isAdmin()),
+            403
+        );
 
         \App\Models\RankingPoint::where('ranking_system_id', $rankingSystem->id)
             ->where('tournament_id', $tournament->id)

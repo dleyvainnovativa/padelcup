@@ -10,11 +10,15 @@
 
 <div class="page-head">
     <div>
-        <h1>{{ $system->name }}</h1>
+        <h1>
+            {{ $system->name }}
+            @if($isGlobal ?? false)<span class="win-badge" style="vertical-align:middle;"><i class="fa-solid fa-globe"></i> Global</span>@endif
+        </h1>
         <div class="page-sub">
             @if($system->owner_label){{ $system->owner_label }} · @endif
             {{ $system->stacking === 'cumulative' ? 'Acumulativa' : 'Solo el mejor logro' }}
             · {{ $system->tournaments_count }} torneo(s)
+            @if($isGlobal ?? false) · <span style="color:var(--text-muted);">gestionado por admin, fusiona jugadores por nombre entre managers</span>@endif
         </div>
     </div>
     <div class="d-flex gap-2">
@@ -58,6 +62,34 @@
     </div>
 </div>
 
+{{-- Global rankings: attach a tournament from ANY manager, straight from here. --}}
+@if($isGlobal ?? false)
+<div class="tc-card mt-3">
+    <div class="tc-card__head">
+        <h3><i class="fa-solid fa-plus me-1"></i> Agregar torneo (de cualquier manager)</h3>
+    </div>
+    <div class="tc-card__body">
+        @if($attachable->isEmpty())
+        <p class="text-muted mb-0">No hay más torneos para agregar.</p>
+        @else
+        <form method="POST" action="{{ route('ranking-systems.attach-tournament', $system) }}" class="d-flex gap-2 flex-wrap">
+            @csrf
+            <select name="tournament_id" class="form-control" required style="max-width:420px;border-radius:var(--radius);">
+                <option value="" disabled selected>Elegir torneo…</option>
+                @foreach($attachable as $t)
+                <option value="{{ $t['id'] }}">{{ $t['name'] }}@if($t['manager']) — {{ $t['manager'] }}@endif</option>
+                @endforeach
+            </select>
+            <button class="btn btn-accent"><i class="fa-solid fa-plus me-1"></i> Agregar</button>
+        </form>
+        <p style="font-size:12px;color:var(--text-muted);margin-top:8px;">
+            Tras agregar, usa <strong>Finalizar</strong> abajo para calcular sus puntos en este ranking.
+        </p>
+        @endif
+    </div>
+</div>
+@endif
+
 {{-- Per-tournament configuration: which categories count, and an optional
      alternate point table for special occasions (same leaderboard/history). --}}
 <div class="tc-card mt-3">
@@ -66,7 +98,13 @@
     </div>
     <div class="tc-card__body">
         @if($linkedTournaments->isEmpty())
-        <p class="text-muted mb-0">Aún no hay torneos vinculados a este ranking. Vincula un torneo desde su pantalla de edición.</p>
+        <p class="text-muted mb-0">
+            @if($isGlobal ?? false)
+            Aún no hay torneos en este ranking. Agrega uno con el selector de arriba.
+            @else
+            Aún no hay torneos vinculados a este ranking. Vincula un torneo desde su pantalla de edición.
+            @endif
+        </p>
         @else
         <p class="rk-cfg__intro">
             Elige qué categorías de cada torneo cuentan para el ranking y, si hace falta,
@@ -133,6 +171,29 @@
                 <p class="rk-cfg__hint">Estos puntos se usan solo para este torneo; el resto siguen con la tabla general. Suman al mismo ranking.</p>
             </div>
         </form>
+
+        {{-- Global: finalize / revert / detach (sibling forms, never nested). --}}
+        @if($isGlobal ?? false)
+        <div class="d-flex gap-2 flex-wrap" style="margin:-6px 0 20px;">
+            @if($t['finalized'])
+            <form method="POST" action="{{ route('tournaments.rankings.revert', [$t['slug'], $system]) }}">
+                @csrf
+                <button class="btn btn-soft btn-sm"><i class="fa-solid fa-rotate-left me-1"></i> Revertir cálculo</button>
+            </form>
+            @else
+            <form method="POST" action="{{ route('tournaments.rankings.finalize', [$t['slug'], $system]) }}">
+                @csrf
+                <button class="btn btn-accent btn-sm"><i class="fa-solid fa-calculator me-1"></i> Finalizar (calcular puntos)</button>
+            </form>
+            @endif
+            <form method="POST" action="{{ route('ranking-systems.detach-tournament', [$system, $t['slug']]) }}"
+                data-confirm="¿Quitar «{{ $t['name'] }}» del ranking? Se borran sus puntos en este ranking."
+                data-confirm-title="Quitar torneo" data-confirm-variant="danger" data-confirm-ok="Quitar">
+                @csrf @method('DELETE')
+                <button class="btn btn-soft btn-sm"><i class="fa-solid fa-link-slash me-1"></i> Quitar del ranking</button>
+            </form>
+        </div>
+        @endif
         @endforeach
         @endif
     </div>

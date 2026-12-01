@@ -4,27 +4,37 @@ namespace App\Http\Controllers;
 
 use App\Enums\RankingAchievement;
 use App\Models\RankingSystem;
+use App\Models\Tournament;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Phase 1 — Ranking system CRUD + points editor.
+ * Ranking system CRUD + points editor.
  *
- * Manage named ranking systems (AVP, regional leagues, Voleo's own) and the
- * points awarded for each achievement. Scoped to the signed-in manager via
- * created_by, mirroring the rest of the app.
- *
- * Points are stored as a JSON map { achievement_key => points } on the system.
- * The editor always renders all 8 achievements from the RankingAchievement enum
- * so a partial/empty schedule still shows every field.
+ * Two flavours:
+ *   - Normal (owner-scoped): created and managed by one manager via created_by,
+ *     fed only by that manager's own tournaments. Mirrors the rest of the app.
+ *   - Admin-managed ("global"/association): created with admin_managed = true by
+ *     an ADMIN. Invisible to managers, editable only by admins, and fed by
+ *     tournaments from ANY manager (attached here, from the ranking side). The
+ *     leaderboard aggregates it owner-agnostically (same name across managers =
+ *     one row).
  */
 class RankingSystemController extends Controller
 {
-    /** List this manager's ranking systems. */
+    /** List the ranking systems the signed-in user may see. */
     public function index()
     {
+        $user = Auth::user();
+
         $systems = RankingSystem::query()
-            ->where('created_by', Auth::id())
+            ->when(
+                $user->isAdmin(),
+                // Admins see every global system plus any they created.
+                fn ($q) => $q->where('admin_managed', true)->orWhere('created_by', $user->id),
+                // Managers see only their own, never a global one.
+                fn ($q) => $q->where('created_by', $user->id)->where('admin_managed', false),
+            )
             ->withCount('tournaments')
             ->orderByDesc('is_active')
             ->orderBy('name')
@@ -49,13 +59,15 @@ class RankingSystemController extends Controller
         $data = $this->validated($request);
 
         $system = RankingSystem::create([
-            'name'        => $data['name'],
-            'owner_label' => $data['owner_label'] ?? null,
-            'scope'       => 'player',                 // fixed per current design
-            'stacking'    => $data['stacking'],
-            'points'      => $data['points'],
-            'is_active'   => $request->boolean('is_active', true),
-            'created_by'  => Auth::id(),
+            'name'          => $data['name'],
+            'owner_label'   => $data['owner_label'] ?? null,
+            'scope'         => 'player',                 // fixed per current design
+            // Only an admin can create a global (admin-managed) system.
+            'admin_managed' => $request->user()->isAdmin() && $request->boolean('admin_managed'),
+            'stacking'      => $data['stacking'],
+            'points'        => $data['points'],
+            'is_active'     => $request->boolean('is_active', true),
+            'created_by'    => Auth::id(),
         ]);
 
         // Cover image upload (optional). Store on the default disk.
@@ -71,10 +83,10 @@ class RankingSystemController extends Controller
             ->with('status', 'Sistema de ranking creado.');
     }
 
-    /** Show one system (leaderboard link comes in Phase 4). */
+    /** Show one system: points schedule + linked tournaments (+ attach UI if global). */
     public function show(RankingSystem $rankingSystem)
     {
-        $this->authorizeOwner($rankingSystem);
+        $this->authorizeManage($rankingSystem);
 
         $rankingSystem->loadCount('tournaments');
 
@@ -103,12 +115,69 @@ class RankingSystemController extends Controller
                 ];
             });
 
+        // Global systems: admins attach tournaments from ANY manager here.
+        $attachable = collect();
+        if ($rankingSystem->admin_managed) {
+            $linkedIds = $rankingSystem->tournaments()->pluck('tournaments.id')->all();
+            $attachable = Tournament::query()
+                ->whereNotIn('id', $linkedIds)
+                ->with('manager:id,name')
+                ->orderByDesc('id')
+                ->get(['id', 'name', 'manager_id'])
+                ->map(fn ($t) => [
+                    'id'      => $t->id,
+                    'name'    => $t->name,
+                    'manager' => $t->manager?->name,
+                ])
+                ->values();
+        }
+
         return view('ranking-systems.show', [
-            'system'          => $rankingSystem,
-            'achievements'    => RankingAchievement::cases(),
-            'schedule'        => $rankingSystem->schedule(),
+            'system'            => $rankingSystem,
+            'achievements'      => RankingAchievement::cases(),
+            'schedule'          => $rankingSystem->schedule(),
             'linkedTournaments' => $tournaments,
+            'isGlobal'          => $rankingSystem->admin_managed,
+            'attachable'        => $attachable,
         ]);
+    }
+
+    /**
+     * Attach a tournament (from any manager) to a GLOBAL ranking. Admin only.
+     * Lands unfinalized; the admin finalizes it to compute points.
+     */
+    public function attachTournament(Request $request, RankingSystem $rankingSystem)
+    {
+        $this->authorizeManage($rankingSystem);
+        abort_unless($rankingSystem->admin_managed, 403, 'Solo los rankings globales permiten agregar torneos de otros managers.');
+
+        $data = $request->validate([
+            'tournament_id' => ['required', 'integer', 'exists:tournaments,id'],
+        ]);
+
+        // syncWithoutDetaching: add the link if missing, never touch existing ones.
+        $rankingSystem->tournaments()->syncWithoutDetaching([
+            (int) $data['tournament_id'] => ['finalized_at' => null],
+        ]);
+
+        return back()->with('status', 'Torneo agregado al ranking. Finalízalo para calcular sus puntos.');
+    }
+
+    /**
+     * Detach a tournament from a GLOBAL ranking and clear its ledger slice. Admin only.
+     */
+    public function detachTournament(RankingSystem $rankingSystem, Tournament $tournament)
+    {
+        $this->authorizeManage($rankingSystem);
+        abort_unless($rankingSystem->admin_managed, 403);
+
+        \App\Models\RankingPoint::where('ranking_system_id', $rankingSystem->id)
+            ->where('tournament_id', $tournament->id)
+            ->delete();
+
+        $rankingSystem->tournaments()->detach($tournament->id);
+
+        return back()->with('status', "«{$tournament->name}» quitado del ranking.");
     }
 
     /**
@@ -116,25 +185,21 @@ class RankingSystemController extends Controller
      *   - which categories are included (excluded = the rest)
      *   - an optional alternate points schedule ("subranking") for this
      *     tournament, stored on the pivot; null = use the system default.
-     * Nothing is recomputed here — the manager re-finalizes the tournament to
-     * apply the change to the shared ledger/leaderboard.
+     * Nothing is recomputed here — re-finalize the tournament to apply.
      */
-    public function updateTournamentConfig(Request $request, RankingSystem $rankingSystem, \App\Models\Tournament $tournament)
+    public function updateTournamentConfig(Request $request, RankingSystem $rankingSystem, Tournament $tournament)
     {
-        $this->authorizeOwner($rankingSystem);
+        $this->authorizeManage($rankingSystem);
         abort_unless(
             $rankingSystem->tournaments()->whereKey($tournament->id)->exists(),
             404,
             'Ese torneo no está vinculado a este ranking.'
         );
 
-        // Included category ids (checkboxes). Excluded = every category of the
-        // tournament NOT in this list.
         $included = array_map('intval', (array) $request->input('categories', []));
         $allIds = $tournament->categories()->pluck('id')->map(fn($id) => (int) $id)->all();
         $excluded = array_values(array_diff($allIds, $included));
 
-        // Alternate points schedule — only when the custom toggle is on.
         $pointsOverride = null;
         if ($request->boolean('custom_points')) {
             $pointsOverride = [];
@@ -162,7 +227,7 @@ class RankingSystemController extends Controller
 
     public function edit(RankingSystem $rankingSystem)
     {
-        $this->authorizeOwner($rankingSystem);
+        $this->authorizeManage($rankingSystem);
 
         return view('ranking-systems.edit', [
             'system'       => $rankingSystem,
@@ -173,16 +238,21 @@ class RankingSystemController extends Controller
 
     public function update(Request $request, RankingSystem $rankingSystem)
     {
-        $this->authorizeOwner($rankingSystem);
+        $this->authorizeManage($rankingSystem);
 
         $data = $this->validated($request);
 
         $rankingSystem->update([
-            'name'        => $data['name'],
-            'owner_label' => $data['owner_label'] ?? null,
-            'stacking'    => $data['stacking'],
-            'points'      => $data['points'],
-            'is_active'   => $request->boolean('is_active', true),
+            'name'          => $data['name'],
+            'owner_label'   => $data['owner_label'] ?? null,
+            // Only an admin may flip the global flag; managers can't reach this
+            // view for a global system anyway.
+            'admin_managed' => $request->user()->isAdmin()
+                ? $request->boolean('admin_managed')
+                : $rankingSystem->admin_managed,
+            'stacking'      => $data['stacking'],
+            'points'        => $data['points'],
+            'is_active'     => $request->boolean('is_active', true),
         ]);
 
         // Cover image upload (optional). Replace any previous image.
@@ -202,15 +272,16 @@ class RankingSystemController extends Controller
     }
 
     /**
-     * Clone a system (name + points schedule), useful to spin up a regional
-     * variant from the Voleo defaults or duplicate AVP's for a new season.
+     * Clone a system (name + points schedule). A global system's copy stays
+     * global only when an admin makes it.
      */
     public function duplicate(RankingSystem $rankingSystem)
     {
-        $this->authorizeOwner($rankingSystem);
+        $this->authorizeManage($rankingSystem);
 
         $copy = $rankingSystem->replicate(['created_at', 'updated_at']);
         $copy->name = $rankingSystem->name . ' (copia)';
+        $copy->admin_managed = Auth::user()->isAdmin() ? $rankingSystem->admin_managed : false;
         $copy->created_by = Auth::id();
         $copy->save();
 
@@ -221,10 +292,9 @@ class RankingSystemController extends Controller
 
     public function destroy(RankingSystem $rankingSystem)
     {
-        $this->authorizeOwner($rankingSystem);
+        $this->authorizeManage($rankingSystem);
 
-        // Deleting a system cascades its pivot links and ledger rows (Phase 0
-        // migration uses cascadeOnDelete). Guard in the view with data-confirm.
+        // Deleting a system cascades its pivot links and ledger rows.
         $rankingSystem->delete();
 
         return redirect()
@@ -236,20 +306,20 @@ class RankingSystemController extends Controller
 
     /**
      * Validate the form. Points arrive as points[<achievement_key>] = int and
-     * are normalized to a clean map keyed only by valid achievements (unknown
-     * keys dropped, missing ones defaulted to 0).
+     * are normalized to a clean map keyed only by valid achievements.
      */
     private function validated(Request $request): array
     {
         $keys = array_map(fn($a) => $a->value, RankingAchievement::cases());
 
         $rules = [
-            'name'        => ['required', 'string', 'max:120'],
-            'owner_label' => ['nullable', 'string', 'max:80'],
-            'stacking'    => ['required', 'in:cumulative,best_only'],
-            'is_active'   => ['nullable', 'boolean'],
-            'points'      => ['array'],
-            'cover_image' => ['nullable', 'image', 'max:4096'], // 4 MB, like tournaments
+            'name'          => ['required', 'string', 'max:120'],
+            'owner_label'   => ['nullable', 'string', 'max:80'],
+            'stacking'      => ['required', 'in:cumulative,best_only'],
+            'is_active'     => ['nullable', 'boolean'],
+            'admin_managed' => ['nullable', 'boolean'],
+            'points'        => ['array'],
+            'cover_image'   => ['nullable', 'image', 'max:4096'], // 4 MB, like tournaments
         ];
         foreach ($keys as $k) {
             $rules["points.$k"] = ['nullable', 'integer', 'min:0', 'max:100000'];
@@ -257,7 +327,6 @@ class RankingSystemController extends Controller
 
         $request->validate($rules);
 
-        // Normalize points to every achievement (0 if blank), drop unknown keys.
         $points = [];
         foreach ($keys as $k) {
             $points[$k] = (int) $request->input("points.$k", 0);
@@ -271,8 +340,18 @@ class RankingSystemController extends Controller
         ];
     }
 
-    private function authorizeOwner(RankingSystem $system): void
+    /**
+     * Authorize management of a system.
+     *   - Global (admin_managed): admins only.
+     *   - Normal: its owner, or an admin (admin override, app-wide convention).
+     */
+    private function authorizeManage(RankingSystem $system): void
     {
-        abort_unless($system->created_by === Auth::id(), 403);
+        $user = Auth::user();
+        if ($system->admin_managed) {
+            abort_unless($user && $user->isAdmin(), 403);
+            return;
+        }
+        abort_unless($user && ($system->created_by === $user->id || $user->isAdmin()), 403);
     }
 }

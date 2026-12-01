@@ -14,6 +14,14 @@ use Illuminate\Support\Collection;
  * only on email/phone), so we aggregate by (normalized_name, created_by) —
  * mirroring PublicTournamentController::player().
  *
+ * EXCEPTION — admin-managed ("global"/association) systems: these are fed by
+ * tournaments from several managers, so the same person legitimately spans
+ * different `created_by` owners. For those we aggregate by normalized_name
+ * ALONE (owner-agnostic) so the one person merges into a single row across
+ * managers. The owner-agnostic merge leans on the same name normalization +
+ * dup-fix used elsewhere. For a normal (owner-scoped) system, two different
+ * managers' same-named players stay distinct, exactly as before.
+ *
  * Category identity (Phase 1+2): categories are free text per tournament, so the
  * SAME category typed differently across tournaments is merged via
  * categories.category_key (normalized name). This gives three views:
@@ -35,7 +43,7 @@ class RankingLeaderboard
     {
         $rows = $this->ledgerRows($system, $tournamentId);
         if ($rows->isEmpty()) return collect();
-        return $this->buildBoard($rows, $withBreakdown);
+        return $this->buildBoard($rows, $withBreakdown, $system->isAdminManaged());
     }
 
     /**
@@ -56,15 +64,17 @@ class RankingLeaderboard
         $rows = $this->ledgerRows($system, $tournamentId);
         if ($rows->isEmpty()) return collect();
 
+        $agnostic = $system->isAdminManaged();
+
         return $rows
             ->groupBy(fn ($r) => $r->cat_key ?? '')
-            ->map(function ($catRows, $key) use ($withBreakdown) {
+            ->map(function ($catRows, $key) use ($withBreakdown, $agnostic) {
                 return [
                     'key'     => $key,
                     'label'   => $this->representativeLabel($catRows),
-                    'board'   => $this->buildBoard($catRows, $withBreakdown),
+                    'board'   => $this->buildBoard($catRows, $withBreakdown, $agnostic),
                     'players' => $catRows
-                        ->groupBy(fn ($r) => $r->norm . '|' . ($r->owner ?? ''))
+                        ->groupBy($this->identityKey($agnostic))
                         ->count(),
                 ];
             })
@@ -83,12 +93,14 @@ class RankingLeaderboard
         $rows = $this->ledgerRows($system, $tournamentId);
         if ($rows->isEmpty()) return collect();
 
+        $agnostic = $system->isAdminManaged();
+
         return $rows
             ->groupBy(fn ($r) => $r->cat_key ?? '')
             ->map(fn ($catRows, $key) => [
                 'key'     => $key,
                 'label'   => $this->representativeLabel($catRows),
-                'players' => $catRows->groupBy(fn ($r) => $r->norm . '|' . ($r->owner ?? ''))->count(),
+                'players' => $catRows->groupBy($this->identityKey($agnostic))->count(),
             ])
             ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
             ->values();
@@ -105,15 +117,28 @@ class RankingLeaderboard
         $rows = $this->ledgerRows($system);
         if ($rows->isEmpty()) return collect();
 
+        $agnostic = $system->isAdminManaged();
+
         return $rows
             ->groupBy('tournament_id')
             ->map(fn ($tRows, $id) => [
                 'id'      => (int) $id,
                 'name'    => $tRows->first()->tournament_name ?? ('Torneo #' . $id),
-                'players' => $tRows->groupBy(fn ($r) => $r->norm . '|' . ($r->owner ?? ''))->count(),
+                'players' => $tRows->groupBy($this->identityKey($agnostic))->count(),
             ])
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
             ->values();
+    }
+
+    /**
+     * The human-identity grouping key. Normal systems key by "norm|owner";
+     * admin-managed systems key by "norm|" (owner collapsed) so the same person
+     * merges across managers. Keeping the trailing "|" means the existing
+     * buildBoard parse and detail-link encoding work unchanged (owner → null).
+     */
+    private function identityKey(bool $ownerAgnostic): callable
+    {
+        return fn ($r) => $r->norm . '|' . ($ownerAgnostic ? '' : ($r->owner ?? ''));
     }
 
     /**
@@ -146,13 +171,14 @@ class RankingLeaderboard
      * Build a ranked board from a set of ledger rows (already scoped to a system
      * and, for byCategory, to one category).
      */
-    private function buildBoard(Collection $rows, bool $withBreakdown): Collection
+    private function buildBoard(Collection $rows, bool $withBreakdown, bool $ownerAgnostic = false): Collection
     {
-        $humans = $rows->groupBy(fn ($r) => $r->norm . '|' . ($r->owner ?? ''));
+        $humans = $rows->groupBy($this->identityKey($ownerAgnostic));
         $displayNames = $this->displayNamesFor($humans);
 
         $board = $humans->map(function ($group, $key) use ($withBreakdown, $displayNames) {
-            // key is "norm|owner"; split for identity + build a url-safe detail key.
+            // key is "norm|owner" ("norm|" when owner-agnostic); split for
+            // identity + build a url-safe detail key (owner → null when agnostic).
             $sep = strrpos($key, '|');
             $norm = $sep === false ? $key : substr($key, 0, $sep);
             $ownerRaw = $sep === false ? '' : substr($key, $sep + 1);

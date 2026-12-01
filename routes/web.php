@@ -214,6 +214,17 @@ Route::middleware(['auth'])->group(function () {
         'ranking-systems/{rankingSystem}/tournaments/{tournament}/config',
         [RankingSystemController::class, 'updateTournamentConfig']
     )->name('ranking-systems.tournament-config');
+
+    // Global (admin-managed) rankings: attach/detach a tournament from any
+    // manager, straight from the ranking side. Admin-only (checked in controller).
+    Route::post(
+        'ranking-systems/{rankingSystem}/attach-tournament',
+        [RankingSystemController::class, 'attachTournament']
+    )->name('ranking-systems.attach-tournament');
+    Route::delete(
+        'ranking-systems/{rankingSystem}/tournaments/{tournament}',
+        [RankingSystemController::class, 'detachTournament']
+    )->name('ranking-systems.detach-tournament');
     // Extra: duplicate an existing system (clone name + points schedule).
     Route::post(
         'ranking-systems/{rankingSystem}/duplicate',
