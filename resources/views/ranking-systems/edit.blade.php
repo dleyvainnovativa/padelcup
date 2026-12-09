@@ -14,6 +14,11 @@
         <h1>Editar sistema</h1>
         <div class="page-sub">{{ $system->name }}</div>
     </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ route('ranking-systems.info.edit', $system) }}" class="btn btn-soft">
+            <i class="fa-solid fa-circle-info me-1"></i> Información pública
+        </a>
+    </div>
 </div>
 
 @include('dashboard.partials.flash')

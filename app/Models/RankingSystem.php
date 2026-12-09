@@ -28,6 +28,10 @@ class RankingSystem extends Model
         'circuit_id',
         'season_label',
         'is_default_season',
+        // Per-season public info sections.
+        'rules',
+        'partners',
+        'calendar',
     ];
 
     protected $casts = [
@@ -35,7 +39,27 @@ class RankingSystem extends Model
         'is_active'         => 'boolean',
         'admin_managed'     => 'boolean',
         'is_default_season' => 'boolean',
+        'rules'             => 'array',   // [ { title, body } ]
+        'partners'          => 'array',   // [ { name, url, tier, logo_path } ]
+        'calendar'          => 'array',   // [ { name, date, venue, status, url } ]
     ];
+
+    /** Public info helpers — always return a clean list. */
+    public function rulesList(): array    { return array_values($this->rules ?? []); }
+    public function partnersList(): array { return array_values($this->partners ?? []); }
+    public function calendarList(): array { return array_values($this->calendar ?? []); }
+
+    public function hasPublicInfo(): bool
+    {
+        return $this->rulesList() || $this->partnersList() || $this->calendarList();
+    }
+
+    /** Public URL for a partner logo path (null-safe). */
+    public function logoUrl(?string $path): ?string
+    {
+        if (blank($path)) return null;
+        return \Illuminate\Support\Facades\Storage::disk(config('filesystems.default'))->url($path);
+    }
 
     /** The circuit this system is a season of (null = standalone ranking). */
     public function circuit(): \Illuminate\Database\Eloquent\Relations\BelongsTo

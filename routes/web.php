@@ -251,6 +251,17 @@ Route::middleware(['auth'])->group(function () {
     )
         ->name('ranking-systems.player');
 
+    // Per-season public info: rules, partners, manual calendar.
+    Route::get('ranking-systems/{rankingSystem}/info', [\App\Http\Controllers\RankingInfoController::class, 'edit'])
+        ->name('ranking-systems.info.edit');
+    Route::put('ranking-systems/{rankingSystem}/info', [\App\Http\Controllers\RankingInfoController::class, 'update'])
+        ->name('ranking-systems.info.update');
+    Route::post('ranking-systems/{rankingSystem}/info/partners', [\App\Http\Controllers\RankingInfoController::class, 'addPartner'])
+        ->name('ranking-systems.info.partners.add');
+    Route::delete('ranking-systems/{rankingSystem}/info/partners/{index}', [\App\Http\Controllers\RankingInfoController::class, 'deletePartner'])
+        ->whereNumber('index')
+        ->name('ranking-systems.info.partners.delete');
+
     // Circuits (admin-only; enforced in the controller). A circuit groups
     // several ranking systems as the seasons of one series.
     Route::resource('circuits', \App\Http\Controllers\CircuitController::class)->except(['show']);

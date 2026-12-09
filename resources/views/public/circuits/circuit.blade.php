@@ -40,8 +40,10 @@
     </div>
 
     <div class="pp-body">
-        @if($active->isEmpty() && $past->isEmpty())
-        <div class="pp-empty">Esta temporada todavía no tiene torneos publicados.</div>
+        @include('public.circuits.partials.season-info', ['system' => $current])
+
+        @if($active->isEmpty() && $past->isEmpty() && ! $current->hasPublicInfo())
+        <div class="pp-empty">Esta temporada todavía no tiene torneos ni información publicada.</div>
         @endif
 
         @if($active->isNotEmpty())
