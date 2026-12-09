@@ -6,6 +6,7 @@ use App\Enums\CategoryFormat;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Tournament;
+use App\Services\Ranking\RankingLeaderboard;
 use App\Services\Tournament\BracketService;
 use App\Services\Tournament\GroupGenerationService;
 use App\Services\Tournament\StandingsService;
@@ -17,7 +18,86 @@ class DrawController extends Controller
         private GroupGenerationService $groups,
         private BracketService $brackets,
         private StandingsService $standings,
+        private RankingLeaderboard $leaderboard,
     ) {}
+
+    /**
+     * Seed the GROUP PHASE by ranking points. Group phase only — the bracket
+     * seed is never touched here. Two modes:
+     *   full  — "Sembrar grupos completos": (re)generate every group,
+     *           distributing all pairs serpentine by strength.
+     *   heads — "Sembrar cabezas de grupo": seat the top-N pairs as the head
+     *           of each existing group; every other pair stays put.
+     * Pair strength = sum of both partners' points in the tournament's assigned
+     * ranking (a player not on the board counts as 0). Pre-lock, no results.
+     */
+    public function seedGroups(Request $request, Tournament $tournament, Category $category)
+    {
+        $this->authorize('update', $category);
+        abort_unless($category->tournament_id === $tournament->id, 404);
+        abort_if($tournament->isLocked(), 403, 'El torneo ya inició; no se puede sembrar.');
+
+        $data = $request->validate([
+            'mode' => ['required', 'in:heads,full'],
+            'ranking_system_id' => ['required', 'integer'],
+        ]);
+
+        // The ranking must be one actually assigned to this tournament.
+        $system = $tournament->rankingSystems()
+            ->where('ranking_systems.id', $data['ranking_system_id'])->first();
+        abort_unless($system, 422, 'El ranking indicado no está asignado a este torneo.');
+
+        // Reseeding would scramble anything already played — block it.
+        $hasResults = \App\Models\GameMatch::where('category_id', $category->id)
+            ->whereNotNull('group_id')->whereNotNull('winner_pair_id')->exists();
+        if ($hasResults) {
+            return back()->withErrors(['seed' => 'No se puede sembrar: ya hay resultados en los grupos de esta categoría.']);
+        }
+
+        // normalized_name → points from the assigned ranking's leaderboard.
+        // (Summed per normalized name so it holds for owner-agnostic/global
+        // rankings too, where a name may appear across managers.)
+        $pointsByNorm = [];
+        foreach ($this->leaderboard->forSystem($system) as $row) {
+            $norm = $row['_norm'] ?? null;
+            if ($norm === null) continue;
+            $pointsByNorm[$norm] = ($pointsByNorm[$norm] ?? 0) + (int) ($row['points'] ?? 0);
+        }
+
+        $strengthFor = function (\App\Models\Pair $p) use ($pointsByNorm): int {
+            $s = 0;
+            foreach ([$p->player1, $p->player2] as $pl) {
+                if ($pl) $s += $pointsByNorm[$pl->normalized_name] ?? 0;
+            }
+            return $s;
+        };
+
+        if ($data['mode'] === 'full') {
+            $pairs = $category->poolPairs()->with(['player1', 'player2'])->get();
+            if ($pairs->count() < 2) {
+                return back()->withErrors(['seed' => 'Se necesitan al menos 2 parejas confirmadas.']);
+            }
+            $strengths = $pairs->mapWithKeys(fn($p) => [$p->id => $strengthFor($p)])->all();
+            $result = $this->groups->generateSeeded($category, $pairs, $strengths);
+            $msg = 'Grupos sembrados por ranking (siembra completa).';
+        } else {
+            // heads — strengths over every pair in the category (placed + pool).
+            $pairs = \App\Models\Pair::where('category_id', $category->id)
+                ->with(['player1', 'player2'])->get();
+            $strengths = $pairs->mapWithKeys(fn($p) => [$p->id => $strengthFor($p)])->all();
+            $result = $this->groups->seedHeads($category, $strengths);
+            $msg = 'Cabezas de grupo sembradas por ranking.';
+        }
+
+        $redirect = redirect()
+            ->route('draw.groups', [$tournament, $category])
+            ->with('status', $msg);
+
+        if (! empty($result['warnings'])) {
+            $redirect->with('seed_warnings', $result['warnings']);
+        }
+        return $redirect;
+    }
 
     /** Move a pair between groups or to/from the unassigned pool (pre-lock). */
     public function movePair(Request $request, Tournament $tournament, Category $category)
@@ -205,7 +285,17 @@ class DrawController extends Controller
         $standings = $groups->mapWithKeys(fn($g) => [$g->id => $this->standings->forGroup($g)]);
         $unassigned = $this->groups->unassignedPairs($category);
 
-        return view('dashboard.groups.index', compact('tournament', 'category', 'groups', 'standings', 'unassigned'));
+        // Ranking seeding (group phase): offered only when the tournament has a
+        // ranking assigned, the draw isn't locked, and no group has results yet.
+        $rankingSystems = $tournament->rankingSystems()->get(['ranking_systems.id', 'ranking_systems.name']);
+        $hasGroupResults = \App\Models\GameMatch::where('category_id', $category->id)
+            ->whereNotNull('group_id')->whereNotNull('winner_pair_id')->exists();
+        $canSeed = ! $tournament->isLocked() && $rankingSystems->isNotEmpty() && ! $hasGroupResults;
+
+        return view('dashboard.groups.index', compact(
+            'tournament', 'category', 'groups', 'standings', 'unassigned',
+            'rankingSystems', 'canSeed', 'hasGroupResults'
+        ));
     }
 
     /** Build the elimination bracket (elimination or hybrid). */

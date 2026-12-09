@@ -494,4 +494,161 @@ class GroupGenerationService
 
         return $preview;
     }
+
+    // ── Ranking seeding (group phase only; bracket seeding untouched) ────────
+    //
+    // $strengths maps pair_id => ranking strength (sum of both partners' points
+    // from the tournament's assigned ranking; unranked = 0). Two entry points:
+    //   generateSeeded() — "sembrar grupos completos": full (re)generation,
+    //     distributing EVERY pair across the groups by strength, serpentine.
+    //   seedHeads() — "sembrar cabezas de grupo": in place, seats the top-N
+    //     pairs as the head (position 0) of each group and leaves every other
+    //     pair exactly where it is.
+
+    /** Full seeded (re)generation. Mirrors generate() but orders by ranking. */
+    public function generateSeeded(Category $category, Collection $pairs, array $strengths): array
+    {
+        $n = $pairs->count();
+        $sizes = $this->distribution($n, $category->preferred_group_size ?: 4);
+        $assignment = $this->assignSeeded($pairs, $sizes, $strengths);
+
+        DB::transaction(function () use ($category, $assignment) {
+            GameMatch::where('category_id', $category->id)->whereNotNull('group_id')->delete();
+            Group::where('category_id', $category->id)->delete();
+
+            foreach ($assignment['groups'] as $index => $groupPairs) {
+                if (empty($groupPairs)) continue;
+                $group = Group::create([
+                    'category_id' => $category->id,
+                    'name' => \App\Support\GroupLetter::name($index),
+                    'position' => $index,
+                ]);
+                $syncData = [];
+                foreach (collect($groupPairs)->pluck('id')->all() as $pos => $pid) {
+                    $syncData[$pid] = ['position' => $pos];
+                }
+                $group->pairs()->sync($syncData);
+                $this->rebuildGroupMatches($group->fresh('pairs'));
+            }
+        });
+
+        return ['groups' => $assignment['groups'], 'sizes' => $sizes, 'warnings' => $assignment['warnings']];
+    }
+
+    /**
+     * Seed pairs into groups of the given sizes by ranking strength, serpentine:
+     * the strongest go one-per-group as heads (A1, B1, C1…), the next pot fills
+     * back the other way, and so on — the standard pot/snake seeding. Falls back
+     * to the emptiest valid group when the serpentine target is full or would
+     * collide on a shared player (same safety net as assign()).
+     */
+    private function assignSeeded(Collection $pairs, array $sizes, array $strengths): array
+    {
+        $groups = array_map(fn() => [], $sizes);
+        $warnings = [];
+        $groupCount = count($sizes);
+        if ($groupCount === 0) return ['groups' => $groups, 'warnings' => $warnings];
+
+        // Strongest first; deterministic tie-break on pair id.
+        $ordered = $pairs->sortByDesc(fn(Pair $p) => [$strengths[$p->id] ?? 0, -$p->id])->values();
+
+        foreach ($ordered as $idx => $pair) {
+            $pot = intdiv($idx, $groupCount);
+            $slot = $idx % $groupCount;
+            $target = ($pot % 2 === 0) ? $slot : ($groupCount - 1 - $slot); // serpentine
+
+            // Try the serpentine target first, then the emptiest other groups.
+            $candidates = collect(range(0, $groupCount - 1))
+                ->filter(fn($i) => count($groups[$i]) < $sizes[$i])
+                ->sortBy(fn($i) => [$i === $target ? 0 : 1, count($groups[$i]), abs($i - $target)])
+                ->values();
+
+            $placed = false;
+            foreach ($candidates as $i) {
+                if (! $this->groupHasSharedPlayer($groups[$i], $pair)) {
+                    $groups[$i][] = $pair; $placed = true; break;
+                }
+            }
+            if (! $placed) {
+                $i = $candidates->first();
+                if ($i !== null) {
+                    $groups[$i][] = $pair;
+                    $warnings[] = "No se pudo separar a «{$pair->name()}» de una pareja con jugador en común; revisa el grupo manualmente.";
+                } else {
+                    $warnings[] = "No hubo cupo para «{$pair->name()}».";
+                }
+            }
+        }
+
+        return ['groups' => $groups, 'warnings' => $warnings];
+    }
+
+    /**
+     * In-place head seeding: make the top-N pairs (N = number of groups) the
+     * cabeza (position 0) of each group, in strength order, WITHOUT moving any
+     * other pair across groups. A head already in its target group is just moved
+     * to position 0; a head elsewhere (or in the pool) is moved in and the rest
+     * shift down. Non-head pairs keep their group and relative order.
+     */
+    public function seedHeads(Category $category, array $strengths): array
+    {
+        $groups = $category->groups()->with('pairs')->orderBy('position')->get();
+        $groupCount = $groups->count();
+        $warnings = [];
+        if ($groupCount < 2) {
+            return ['warnings' => ['La categoría necesita 2 o más grupos para sembrar cabezas.']];
+        }
+
+        // Every placed pair, keyed for quick lookup, plus the pool.
+        $pool = $this->unassignedPairs($category);
+        $byId = $groups->flatMap(fn($g) => $g->pairs)->concat($pool)
+            ->unique('id')->keyBy('id');
+
+        // Snapshot current membership (ordered) as a plain id map, then compute
+        // the new membership entirely in memory so a group that is both a source
+        // and a destination in the same pass can't be corrupted by a stale read.
+        $members = [];                       // groupId => [pairId, …] in order
+        foreach ($groups as $g) {
+            $members[$g->id] = $g->pairs->sortBy(fn($p) => $p->pivot->position)->pluck('id')->all();
+        }
+
+        // Top-N by strength become the cabezas, one per group in order.
+        $cabezas = $byId->values()
+            ->sortByDesc(fn(Pair $p) => [$strengths[$p->id] ?? 0, -$p->id])
+            ->take($groupCount)->pluck('id')->values()->all();
+
+        // Pass 1 — pull every cabeza out of wherever it currently sits.
+        foreach ($cabezas as $cid) {
+            foreach ($members as $gid => $ids) {
+                $members[$gid] = array_values(array_filter($ids, fn($id) => $id !== $cid));
+            }
+        }
+        // Pass 2 — seat each cabeza at the front of its target group.
+        foreach ($cabezas as $gi => $cid) {
+            $target = $groups[$gi];
+            array_unshift($members[$target->id], $cid);
+
+            // Shared-player warning against the rest of the destination group.
+            foreach (array_slice($members[$target->id], 1) as $otherId) {
+                if (isset($byId[$otherId]) && $byId[$cid]->sharesPlayerWith($byId[$otherId])) {
+                    $warnings[] = "La cabeza «{$byId[$cid]->name()}» comparte jugador con «{$byId[$otherId]->name()}» en el {$target->name}.";
+                    break;
+                }
+            }
+        }
+
+        // Persist only the groups whose membership actually changed.
+        return DB::transaction(function () use ($groups, $members, $warnings) {
+            foreach ($groups as $g) {
+                $old = $g->pairs->sortBy(fn($p) => $p->pivot->position)->pluck('id')->all();
+                if ($old === $members[$g->id]) continue;
+
+                $sync = [];
+                foreach ($members[$g->id] as $pos => $pid) $sync[$pid] = ['position' => $pos];
+                $g->pairs()->sync($sync);
+                $this->rebuildGroupMatches($g->fresh('pairs'));
+            }
+            return ['warnings' => $warnings];
+        });
+    }
 }

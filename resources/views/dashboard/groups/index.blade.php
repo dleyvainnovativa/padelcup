@@ -36,6 +36,63 @@
 
 @include('dashboard.partials.flash')
 
+@if($canSeed)
+@php
+    $seedGroupCount = $groups->count();
+    $seedTotalPairs = $groups->sum(fn($g) => $g->pairs->count()) + $unassigned->count();
+@endphp
+<div class="tc-card mb-3" data-seed-panel>
+    <div class="tc-card__body">
+        <form method="POST" action="{{ route('draw.groups.seed', [$tournament, $category]) }}"
+            class="d-flex flex-wrap align-items-center gap-2">
+            @csrf
+            <div class="me-auto">
+                <strong><i class="fa-solid fa-ranking-star me-1"></i> Sembrar por ranking</strong>
+                <div class="page-sub">Reparte según los puntos del ranking del circuito. Solo la fase de grupos; la llave no cambia.</div>
+            </div>
+
+            @if($rankingSystems->count() === 1)
+                <input type="hidden" name="ranking_system_id" value="{{ $rankingSystems->first()->id }}">
+                <span style="font-weight:600;">{{ $rankingSystems->first()->name }}</span>
+            @else
+                <select name="ranking_system_id" class="form-select form-select-sm" style="width:auto;">
+                    @foreach($rankingSystems as $rs)
+                        <option value="{{ $rs->id }}">{{ $rs->name }}</option>
+                    @endforeach
+                </select>
+            @endif
+
+            @if($seedGroupCount > 1)
+            <button type="submit" name="mode" value="heads" class="btn btn-soft btn-sm"
+                data-confirm="Coloca a las mejores parejas por ranking como cabeza de cada grupo. Las demás parejas se quedan donde están."
+                data-confirm-title="Sembrar cabezas de grupo"
+                data-confirm-ok="Sembrar cabezas">
+                <i class="fa-solid fa-crown me-1"></i> Sembrar cabezas
+            </button>
+            @endif
+
+            @if($seedTotalPairs >= 2)
+            <button type="submit" name="mode" value="full" class="btn btn-accent btn-sm"
+                data-confirm="Regenera TODOS los grupos repartiendo a las parejas por puntos de ranking (serpentina). Reemplaza el acomodo manual actual."
+                data-confirm-title="Sembrar grupos completos"
+                data-confirm-variant="danger"
+                data-confirm-ok="Sembrar todo">
+                <i class="fa-solid fa-dice me-1"></i> Sembrar grupos completos
+            </button>
+            @endif
+        </form>
+
+        @if(session('seed_warnings'))
+        <ul class="mt-2 mb-0" style="color:var(--text-muted); font-size:.85rem;">
+            @foreach(session('seed_warnings') as $w)
+                <li>{{ $w }}</li>
+            @endforeach
+        </ul>
+        @endif
+    </div>
+</div>
+@endif
+
 @if($groups->isEmpty())
 <div class="tc-card">
     <div class="tc-card__body" style="color:var(--text-muted);">

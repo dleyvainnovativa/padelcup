@@ -107,6 +107,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('grupos/mover', [\App\Http\Controllers\Dashboard\DrawController::class, 'movePair'])->name('draw.groups.move');
             Route::post('grupos/reordenar', [\App\Http\Controllers\Dashboard\DrawController::class, 'reorderGroup'])->name('draw.groups.reorder');
             Route::post('grupos/letras', [\App\Http\Controllers\Dashboard\DrawController::class, 'reorderGroups'])->name('draw.groups.letters');
+            Route::post('grupos/sembrar', [\App\Http\Controllers\Dashboard\DrawController::class, 'seedGroups'])->name('draw.groups.seed');
             Route::post('llave/generar', [\App\Http\Controllers\Dashboard\DrawController::class, 'buildBracket'])->name('draw.bracket.build');
             Route::post('llave/intercambiar', [\App\Http\Controllers\Dashboard\DrawController::class, 'swapBracket'])->name('draw.bracket.swap');
             Route::get('llave', [\App\Http\Controllers\Dashboard\DrawController::class, 'bracket'])->name('draw.bracket');
@@ -214,17 +215,6 @@ Route::middleware(['auth'])->group(function () {
         'ranking-systems/{rankingSystem}/tournaments/{tournament}/config',
         [RankingSystemController::class, 'updateTournamentConfig']
     )->name('ranking-systems.tournament-config');
-
-    // Global (admin-managed) rankings: attach/detach a tournament from any
-    // manager, straight from the ranking side. Admin-only (checked in controller).
-    Route::post(
-        'ranking-systems/{rankingSystem}/attach-tournament',
-        [RankingSystemController::class, 'attachTournament']
-    )->name('ranking-systems.attach-tournament');
-    Route::delete(
-        'ranking-systems/{rankingSystem}/tournaments/{tournament}',
-        [RankingSystemController::class, 'detachTournament']
-    )->name('ranking-systems.detach-tournament');
     // Extra: duplicate an existing system (clone name + points schedule).
     Route::post(
         'ranking-systems/{rankingSystem}/duplicate',
