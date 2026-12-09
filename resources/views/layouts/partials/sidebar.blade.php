@@ -121,6 +121,11 @@ $inTournament = $isStaff && $ctxTournament instanceof \App\Models\Tournament;
     <a href="{{ $to('ranking-systems.index') }}" class="nav-item {{ $isActive('ranking-systems.*') }}">
         <i class="fa-solid fa-ranking-star"></i> Rankings
     </a>
+    @if($isAdmin)
+    <a href="{{ $to('circuits.index') }}" class="nav-item {{ $isActive('circuits.*') }}">
+        <i class="fa-solid fa-trophy"></i> Circuitos
+    </a>
+    @endif
     <a href="{{ $to('payments.index') }}" class="nav-item {{ $isActive('payments.*') }}">
         <i class="fa-solid fa-credit-card"></i> Pagos
     </a>

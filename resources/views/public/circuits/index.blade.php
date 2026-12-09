@@ -22,16 +22,31 @@
     </div>
 
     <div class="pp-body">
-        @if($circuits->isEmpty())
+        @if($circuits->isEmpty() && $standalone->isEmpty())
         <div class="pp-empty">
             @if($search !== '')No se encontraron circuitos para "{{ $search }}".@else No hay circuitos publicados.@endif
         </div>
         @else
+
+        @if($circuits->isNotEmpty())
         <div class="pp-grid">
             @foreach($circuits as $c)
+            @include('public.partials.circuit-parent-card', ['c' => $c])
+            @endforeach
+        </div>
+        @endif
+
+        @if($standalone->isNotEmpty())
+        @if($circuits->isNotEmpty())
+        <h2 class="pp-section-title"><i class="fa-solid fa-ranking-star"></i> Otros rankings</h2>
+        @endif
+        <div class="pp-grid">
+            @foreach($standalone as $c)
             @include('public.partials.circuit-card', ['c' => $c])
             @endforeach
         </div>
+        @endif
+
         @endif
     </div>
 </div>

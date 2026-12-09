@@ -24,13 +24,24 @@ class RankingSystem extends Model
         'points',
         'is_active',
         'created_by',
+        // Circuit/season fields (a season of a circuit; null circuit = standalone).
+        'circuit_id',
+        'season_label',
+        'is_default_season',
     ];
 
     protected $casts = [
-        'points'        => 'array',   // { achievement_key => points }
-        'is_active'     => 'boolean',
-        'admin_managed' => 'boolean',
+        'points'            => 'array',   // { achievement_key => points }
+        'is_active'         => 'boolean',
+        'admin_managed'     => 'boolean',
+        'is_default_season' => 'boolean',
     ];
+
+    /** The circuit this system is a season of (null = standalone ranking). */
+    public function circuit(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Circuit::class);
+    }
 
     /**
      * An admin-managed ("global"/association) ranking: fed by tournaments from

@@ -251,6 +251,18 @@ Route::middleware(['auth'])->group(function () {
     )
         ->name('ranking-systems.player');
 
+    // Circuits (admin-only; enforced in the controller). A circuit groups
+    // several ranking systems as the seasons of one series.
+    Route::resource('circuits', \App\Http\Controllers\CircuitController::class)->except(['show']);
+    Route::post('circuits/{circuit}/seasons/attach', [\App\Http\Controllers\CircuitController::class, 'attachSeason'])
+        ->name('circuits.seasons.attach');
+    Route::post('circuits/{circuit}/seasons/new', [\App\Http\Controllers\CircuitController::class, 'newSeason'])
+        ->name('circuits.seasons.new');
+    Route::delete('circuits/{circuit}/seasons/{rankingSystem}', [\App\Http\Controllers\CircuitController::class, 'detachSeason'])
+        ->name('circuits.seasons.detach');
+    Route::post('circuits/{circuit}/seasons/{rankingSystem}/default', [\App\Http\Controllers\CircuitController::class, 'setDefaultSeason'])
+        ->name('circuits.seasons.default');
+
     // Stripe Connect onboarding (managers)
     Route::get('/connect', [\App\Http\Controllers\Dashboard\ConnectController::class, 'index'])->name('connect.index');
     Route::post('/connect/start', [\App\Http\Controllers\Dashboard\ConnectController::class, 'start'])->name('connect.start');
@@ -367,8 +379,16 @@ Route::post('/invitacion/{invitation}', [\App\Http\Controllers\Registration\Quic
 Route::get('circuitos', [PublicCircuitController::class, 'index'])
     ->name('public.circuits.index');
 
+// Legacy / standalone single ranking-system page (numeric id). Kept so existing
+// shared links keep working; a system now in a circuit redirects to its circuit.
 Route::get('circuitos/{rankingSystem}', [PublicCircuitController::class, 'show'])
+    ->whereNumber('rankingSystem')
     ->name('public.circuits.show');
+
+// Circuit parent page (slug) — opens on the default season, with a switcher.
+// Slugs are forced non-numeric, so they never collide with the legacy id route.
+Route::get('circuitos/{circuit:slug}', [PublicCircuitController::class, 'showCircuit'])
+    ->name('public.circuits.circuit');
 
 Route::middleware(['auth', 'role:player'])->prefix('mi-perfil')->name('player.')->group(function () {
     Route::get('/', [PlayerDashboardController::class, 'index'])->name('dashboard');
