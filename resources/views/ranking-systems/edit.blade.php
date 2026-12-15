@@ -18,6 +18,9 @@
         <a href="{{ route('ranking-systems.info.edit', $system) }}" class="btn btn-soft">
             <i class="fa-solid fa-circle-info me-1"></i> Información pública
         </a>
+        <a href="{{ route('ranking-systems.stats', $system) }}" class="btn btn-soft">
+            <i class="fa-solid fa-file-pdf me-1"></i> Estadísticas (PDF)
+        </a>
     </div>
 </div>
 

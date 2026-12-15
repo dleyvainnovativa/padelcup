@@ -17,6 +17,11 @@
             </a>
         </div>
     </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ route('circuits.stats', $circuit) }}" class="btn btn-soft">
+            <i class="fa-solid fa-file-pdf me-1"></i> Estadísticas (PDF)
+        </a>
+    </div>
 </div>
 
 @include('dashboard.partials.flash')

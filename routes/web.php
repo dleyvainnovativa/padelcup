@@ -251,6 +251,12 @@ Route::middleware(['auth'])->group(function () {
     )
         ->name('ranking-systems.player');
 
+    // Sponsor-facing statistics PDF (tournament data; no Umami).
+    Route::get('circuits/{circuit}/estadisticas', [\App\Http\Controllers\TournamentStatsController::class, 'circuit'])
+        ->name('circuits.stats');
+    Route::get('ranking-systems/{rankingSystem}/estadisticas', [\App\Http\Controllers\TournamentStatsController::class, 'ranking'])
+        ->name('ranking-systems.stats');
+
     // Per-season public info: rules, partners, manual calendar.
     Route::get('ranking-systems/{rankingSystem}/info', [\App\Http\Controllers\RankingInfoController::class, 'edit'])
         ->name('ranking-systems.info.edit');
