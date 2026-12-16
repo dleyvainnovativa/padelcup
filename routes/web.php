@@ -289,6 +289,15 @@ Route::middleware(['auth'])->group(function () {
     Route::post('leagues/{league}/jornadas/{jornada}/status', [\App\Http\Controllers\League\JornadaController::class, 'updateStatus'])->name('leagues.jornadas.status');
     Route::delete('leagues/{league}/jornadas/{jornada}', [\App\Http\Controllers\League\JornadaController::class, 'destroy'])->name('leagues.jornadas.destroy');
 
+    // Fixtures, pair matchups & calendar (Phase 3), nested under a jornada.
+    Route::post('leagues/{league}/jornadas/{jornada}/fixtures/generar', [\App\Http\Controllers\League\FixtureController::class, 'generate'])->name('leagues.jornadas.fixtures.generate');
+    Route::post('leagues/{league}/jornadas/{jornada}/fixtures', [\App\Http\Controllers\League\FixtureController::class, 'storeFixture'])->name('leagues.jornadas.fixtures.store');
+    Route::get('leagues/{league}/jornadas/{jornada}/fixtures/{fixture}', [\App\Http\Controllers\League\FixtureController::class, 'showFixture'])->name('leagues.jornadas.fixtures.show');
+    Route::delete('leagues/{league}/jornadas/{jornada}/fixtures/{fixture}', [\App\Http\Controllers\League\FixtureController::class, 'destroyFixture'])->name('leagues.jornadas.fixtures.destroy');
+    Route::post('leagues/{league}/jornadas/{jornada}/fixtures/{fixture}/duelos', [\App\Http\Controllers\League\FixtureController::class, 'addMatchup'])->name('leagues.jornadas.fixtures.matchups.add');
+    Route::delete('leagues/{league}/jornadas/{jornada}/fixtures/{fixture}/duelos/{matchup}', [\App\Http\Controllers\League\FixtureController::class, 'removeMatchup'])->name('leagues.jornadas.fixtures.matchups.remove');
+    Route::post('leagues/{league}/jornadas/{jornada}/calendario', [\App\Http\Controllers\League\FixtureController::class, 'schedule'])->name('leagues.jornadas.schedule');
+
     // Circuits (admin-only; enforced in the controller). A circuit groups
     // several ranking systems as the seasons of one series.
     Route::resource('circuits', \App\Http\Controllers\CircuitController::class)->except(['show']);
@@ -465,6 +474,8 @@ if (config('league.domain')) {
 
         Route::get('/{league:slug}', [\App\Http\Controllers\League\PublicLeagueController::class, 'show'])
             ->name('league.public.show');
+        Route::get('/{league:slug}/jornada/{jornada}', [\App\Http\Controllers\League\PublicLeagueController::class, 'jornada'])
+            ->whereNumber('jornada')->name('league.public.jornada');
     });
 }
 

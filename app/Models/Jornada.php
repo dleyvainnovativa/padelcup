@@ -26,12 +26,18 @@ class Jornada extends Model
         'ends_on',
         'submission_deadline',
         'status',
+        'day_start',
+        'day_end',
+        'slot_minutes',
+        'courts',
     ];
 
     protected $casts = [
         'starts_on'           => 'date',
         'ends_on'             => 'date',
         'submission_deadline' => 'datetime',
+        'slot_minutes'        => 'integer',
+        'courts'              => 'integer',
     ];
 
     public function league(): BelongsTo
@@ -47,6 +53,16 @@ class Jornada extends Model
     public function pairs(): HasMany
     {
         return $this->hasMany(LeaguePair::class);
+    }
+
+    public function fixtures(): HasMany
+    {
+        return $this->hasMany(TeamFixture::class)->orderBy('round')->orderBy('id');
+    }
+
+    public function matchups(): HasMany
+    {
+        return $this->hasMany(PairMatchup::class);
     }
 
     public function isOpen(): bool

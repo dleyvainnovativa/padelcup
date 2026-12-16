@@ -20,11 +20,34 @@ class PublicLeagueController extends Controller
         return view('public.leagues.index', compact('leagues'));
     }
 
-    /** GET /{league:slug} (on the subdomain) — league landing (stub for now). */
+    /** GET /{league:slug} (on the subdomain) — league landing + scheduled jornadas. */
     public function show(League $league)
     {
         abort_unless($league->is_active, 404);
 
-        return view('public.leagues.show', compact('league'));
+        $jornadas = $league->jornadas()
+            ->where('status', \App\Models\Jornada::CALENDARIZADA)
+            ->orderByDesc('starts_on')->get();
+
+        return view('public.leagues.show', compact('league', 'jornadas'));
+    }
+
+    /** GET /{league:slug}/jornada/{jornada} — public calendar for a jornada. */
+    public function jornada(League $league, \App\Models\Jornada $jornada)
+    {
+        abort_unless($league->is_active, 404);
+        abort_unless($jornada->league_id === $league->id, 404);
+        abort_unless($jornada->status === \App\Models\Jornada::CALENDARIZADA, 404);
+
+        $matchups = \App\Models\PairMatchup::where('jornada_id', $jornada->id)
+            ->whereNotNull('scheduled_day')
+            ->with(['homePair.player1:id,name', 'homePair.player2:id,name',
+                    'awayPair.player1:id,name', 'awayPair.player2:id,name',
+                    'fixture.homeTeam:id,name', 'fixture.awayTeam:id,name'])
+            ->orderBy('scheduled_day')->orderBy('start_time')->orderBy('court')
+            ->get()
+            ->groupBy(fn ($m) => $m->scheduled_day->toDateString());
+
+        return view('public.leagues.jornada', compact('league', 'jornada', 'matchups'));
     }
 }

@@ -15,9 +15,28 @@
         </div>
     </div>
     <div class="pp-body">
-        <div class="pp-empty">
-            El calendario, los equipos y la tabla de posiciones aparecerán aquí conforme avance la liga.
-        </div>
+        <h2 class="pp-section-title"><i class="fa-solid fa-calendar-days"></i> Calendario por jornada</h2>
+        @if($jornadas->isEmpty())
+        <div class="pp-empty">El calendario aparecerá aquí cuando se publiquen las jornadas.</div>
+        @else
+        <div class="tc-card"><div class="tc-card__body" style="padding:0;">
+            <table class="table mb-0 align-middle">
+                <tbody>
+                    @foreach($jornadas as $j)
+                    <tr>
+                        <td>
+                            <strong>{{ $j->name }}</strong>
+                            <div class="page-sub">{{ $j->starts_on?->isoFormat('D MMM') }} – {{ $j->ends_on?->isoFormat('D MMM YYYY') }}</div>
+                        </td>
+                        <td class="text-end">
+                            <a href="{{ route('league.public.jornada', ['league' => $league->slug, 'jornada' => $j->id]) }}" class="pp-btn pp-btn--ghost">Ver calendario</a>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div></div>
+        @endif
     </div>
 </div>
 @endsection

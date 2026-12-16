@@ -76,9 +76,24 @@ class JornadaController extends Controller
             'starts_on'           => ['required', 'date'],
             'ends_on'             => ['required', 'date', 'after_or_equal:starts_on'],
             'submission_deadline' => ['nullable', 'date'],
+            'day_start'           => ['nullable', 'date_format:H:i'],
+            'day_end'             => ['nullable', 'date_format:H:i'],
+            'slot_minutes'        => ['nullable', 'integer', 'min:15', 'max:240'],
+            'courts'              => ['nullable', 'integer', 'min:1', 'max:30'],
         ]);
 
-        $jornada->update($data);
+        $update = [
+            'name'                => $data['name'],
+            'starts_on'           => $data['starts_on'],
+            'ends_on'             => $data['ends_on'],
+            'submission_deadline' => $data['submission_deadline'] ?? null,
+        ];
+        // Scheduling params: only overwrite when provided (keep defaults otherwise).
+        foreach (['day_start', 'day_end', 'slot_minutes', 'courts'] as $k) {
+            if (($data[$k] ?? null) !== null) $update[$k] = $data[$k];
+        }
+
+        $jornada->update($update);
 
         return back()->with('status', 'Jornada actualizada.');
     }
