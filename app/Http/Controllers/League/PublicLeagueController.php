@@ -29,7 +29,9 @@ class PublicLeagueController extends Controller
             ->where('status', \App\Models\Jornada::CALENDARIZADA)
             ->orderByDesc('starts_on')->get();
 
-        return view('public.leagues.show', compact('league', 'jornadas'));
+        $standings = app(\App\Services\League\LeagueStandingsService::class)->forLeague($league);
+
+        return view('public.leagues.show', compact('league', 'jornadas', 'standings'));
     }
 
     /** GET /{league:slug}/jornada/{jornada} — public calendar for a jornada. */

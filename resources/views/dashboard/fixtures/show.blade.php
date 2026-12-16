@@ -88,6 +88,50 @@
     @endif
 </div></div>
 
+{{-- Results --}}
+@if($fixture->matchups->isNotEmpty())
+<div class="tc-card mb-3"><div class="tc-card__body">
+    <h2 class="h6 mb-1">Resultados</h2>
+    <div class="page-sub mb-3">Sets deciden al ganador; los games son el desempate de la tabla. Deja todo vacío para borrar un resultado.</div>
+    <form method="POST" action="{{ route('leagues.jornadas.fixtures.results', [$league, $jornada, $fixture]) }}">
+        @csrf
+        <table class="table align-middle">
+            <thead><tr>
+                <th>Duelo</th>
+                <th class="text-center" style="width:90px;">Sets L</th>
+                <th class="text-center" style="width:90px;">Sets V</th>
+                <th class="text-center" style="width:90px;">Games L</th>
+                <th class="text-center" style="width:90px;">Games V</th>
+                <th>Ganador</th>
+            </tr></thead>
+            <tbody>
+                @foreach($fixture->matchups as $m)
+                <tr>
+                    <td>
+                        <div style="font-size:.9rem;">{{ $m->homePair?->name() }}</div>
+                        <div style="font-size:.9rem;color:var(--text-muted);">vs {{ $m->awayPair?->name() }}</div>
+                        @if($m->category_label)<span class="badge bg-secondary-subtle text-secondary">{{ $m->category_label }}</span>@endif
+                    </td>
+                    <td><input type="number" min="0" max="9" class="form-control form-control-sm text-center" name="results[{{ $m->id }}][home_sets]" value="{{ $m->home_sets }}"></td>
+                    <td><input type="number" min="0" max="9" class="form-control form-control-sm text-center" name="results[{{ $m->id }}][away_sets]" value="{{ $m->away_sets }}"></td>
+                    <td><input type="number" min="0" max="99" class="form-control form-control-sm text-center" name="results[{{ $m->id }}][home_games]" value="{{ $m->home_games }}"></td>
+                    <td><input type="number" min="0" max="99" class="form-control form-control-sm text-center" name="results[{{ $m->id }}][away_games]" value="{{ $m->away_games }}"></td>
+                    <td>
+                        @php $w = $m->winnerSide(); @endphp
+                        @if($w === 'home')<span class="badge bg-success-subtle text-success">{{ $fixture->homeTeam->name }}</span>
+                        @elseif($w === 'away')<span class="badge bg-success-subtle text-success">{{ $fixture->awayTeam->name }}</span>
+                        @elseif($w === 'draw')<span class="badge bg-secondary-subtle text-secondary">Empate</span>
+                        @else <span style="color:var(--text-faint);">—</span>@endif
+                    </td>
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+        <button class="btn btn-accent"><i class="fa-solid fa-floppy-disk me-1"></i> Guardar resultados</button>
+    </form>
+</div></div>
+@endif
+
 <a href="{{ route('leagues.jornadas.show', [$league, $jornada]) }}" class="btn btn-soft">
     <i class="fa-solid fa-arrow-left me-1"></i> Volver a la jornada
 </a>

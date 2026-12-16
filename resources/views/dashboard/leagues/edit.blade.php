@@ -19,6 +19,11 @@
         </div>
         @endif
     </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ route('leagues.standings', $league) }}" class="btn btn-soft">
+            <i class="fa-solid fa-ranking-star me-1"></i> Posiciones
+        </a>
+    </div>
 </div>
 
 @include('dashboard.partials.flash')

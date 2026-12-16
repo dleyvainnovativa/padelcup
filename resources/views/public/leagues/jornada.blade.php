@@ -32,7 +32,10 @@
                             <div style="color:var(--text-muted);">vs</div>
                             <div><strong>{{ $m->fixture->awayTeam->name ?? '' }}</strong>: {{ $m->awayPair?->name() }}</div>
                         </td>
-                        <td>@if($m->category_label)<span class="pp-chip">{{ $m->category_label }}</span>@endif</td>
+                        <td>
+                            @if($m->category_label)<span class="pp-chip">{{ $m->category_label }}</span>@endif
+                            @if($m->hasResult())<div style="margin-top:.25rem;font-weight:600;">{{ $m->scoreLabel() }}</div>@endif
+                        </td>
                     </tr>
                     @endforeach
                 </tbody>

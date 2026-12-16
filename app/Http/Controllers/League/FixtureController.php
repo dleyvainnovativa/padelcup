@@ -127,6 +127,49 @@ class FixtureController extends Controller
         return back()->with('status', 'Duelo eliminado.');
     }
 
+    /** Batch-save pair-matchup results for a fixture. */
+    public function saveResults(Request $request, League $league, Jornada $jornada, TeamFixture $fixture)
+    {
+        $this->guard($league, $jornada);
+        abort_unless($fixture->jornada_id === $jornada->id, 404);
+
+        $request->validate([
+            'results'               => ['nullable', 'array'],
+            'results.*.home_sets'   => ['nullable', 'integer', 'min:0', 'max:9'],
+            'results.*.away_sets'   => ['nullable', 'integer', 'min:0', 'max:9'],
+            'results.*.home_games'  => ['nullable', 'integer', 'min:0', 'max:99'],
+            'results.*.away_games'  => ['nullable', 'integer', 'min:0', 'max:99'],
+        ]);
+
+        $matchups = $fixture->matchups()->get()->keyBy('id');
+
+        foreach ((array) $request->input('results', []) as $mid => $r) {
+            $m = $matchups->get((int) $mid);
+            if (! $m) continue;
+
+            $hs = $r['home_sets'] ?? null;
+            $as = $r['away_sets'] ?? null;
+            $hg = $r['home_games'] ?? null;
+            $ag = $r['away_games'] ?? null;
+
+            // All blank → clear the result.
+            if ($hs === null && $as === null && $hg === null && $ag === null) {
+                $m->update(['home_sets' => null, 'away_sets' => null, 'home_games' => null, 'away_games' => null, 'reported_at' => null]);
+                continue;
+            }
+
+            $m->update([
+                'home_sets'   => $hs,
+                'away_sets'   => $as,
+                'home_games'  => $hg,
+                'away_games'  => $ag,
+                'reported_at' => ($hs !== null && $as !== null) ? now() : null,
+            ]);
+        }
+
+        return back()->with('status', 'Resultados guardados.');
+    }
+
     public function schedule(League $league, Jornada $jornada)
     {
         $this->guard($league, $jornada);

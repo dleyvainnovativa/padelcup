@@ -297,6 +297,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('leagues/{league}/jornadas/{jornada}/fixtures/{fixture}/duelos', [\App\Http\Controllers\League\FixtureController::class, 'addMatchup'])->name('leagues.jornadas.fixtures.matchups.add');
     Route::delete('leagues/{league}/jornadas/{jornada}/fixtures/{fixture}/duelos/{matchup}', [\App\Http\Controllers\League\FixtureController::class, 'removeMatchup'])->name('leagues.jornadas.fixtures.matchups.remove');
     Route::post('leagues/{league}/jornadas/{jornada}/calendario', [\App\Http\Controllers\League\FixtureController::class, 'schedule'])->name('leagues.jornadas.schedule');
+    Route::post('leagues/{league}/jornadas/{jornada}/fixtures/{fixture}/resultados', [\App\Http\Controllers\League\FixtureController::class, 'saveResults'])->name('leagues.jornadas.fixtures.results');
+
+    // League standings (Phase 4).
+    Route::get('leagues/{league}/posiciones', [\App\Http\Controllers\League\StandingsController::class, 'show'])->name('leagues.standings');
 
     // Circuits (admin-only; enforced in the controller). A circuit groups
     // several ranking systems as the seasons of one series.
