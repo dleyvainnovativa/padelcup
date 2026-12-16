@@ -308,6 +308,11 @@ Route::middleware(['auth'])->group(function () {
     // League stats PDF (Phase 5).
     Route::get('leagues/{league}/estadisticas', [\App\Http\Controllers\League\LeagueStatsController::class, 'pdf'])->name('leagues.stats');
 
+    // Bulk team/roster import (Phase B): CSV/XLSX → preview → commit.
+    Route::get('leagues/{league}/importar', [\App\Http\Controllers\League\LeagueImportController::class, 'form'])->name('leagues.import.form');
+    Route::post('leagues/{league}/importar', [\App\Http\Controllers\League\LeagueImportController::class, 'preview'])->name('leagues.import.preview');
+    Route::post('leagues/{league}/importar/confirmar', [\App\Http\Controllers\League\LeagueImportController::class, 'commit'])->name('leagues.import.commit');
+
     // Circuits (admin-only; enforced in the controller). A circuit groups
     // several ranking systems as the seasons of one series.
     Route::resource('circuits', \App\Http\Controllers\CircuitController::class)->except(['show']);
