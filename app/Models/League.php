@@ -37,6 +37,11 @@ class League extends Model
         return $this->hasMany(Team::class)->orderBy('name');
     }
 
+    public function jornadas(): HasMany
+    {
+        return $this->hasMany(Jornada::class)->orderByDesc('starts_on');
+    }
+
     public function scopeActive($q)
     {
         return $q->where('is_active', true);

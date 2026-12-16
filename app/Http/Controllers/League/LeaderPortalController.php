@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\League;
 
 use App\Http\Controllers\Controller;
+use App\Models\Jornada;
+use App\Models\JornadaAvailability;
+use App\Models\LeaguePair;
 use App\Models\Player;
 use App\Models\Team;
+use App\Services\League\JornadaSubmissionService;
 use App\Services\League\RosterService;
 use Illuminate\Http\Request;
 
@@ -17,7 +21,10 @@ class LeaderPortalController extends Controller
 {
     private const SESSION_KEY = 'league_leader_team_id';
 
-    public function __construct(private RosterService $roster) {}
+    public function __construct(
+        private RosterService $roster,
+        private JornadaSubmissionService $submissions,
+    ) {}
 
     /** GET equipo/{token} — bind the session to the team, then go to the portal. */
     public function enter(string $token, Request $request)
@@ -42,8 +49,91 @@ class LeaderPortalController extends Controller
         }
 
         $team->load('players');
+        $jornadas = Jornada::where('league_id', $team->league_id)->orderByDesc('starts_on')->get();
 
-        return view('public.leagues.leader.home', compact('team'));
+        return view('public.leagues.leader.home', compact('team', 'jornadas'));
+    }
+
+    /** GET equipo/jornada/{jornada} — submit availability + pairs for a round. */
+    public function jornada(Request $request, int $jornada)
+    {
+        $team = $this->currentTeam($request);
+        if (! $team) {
+            return response()->view('public.leagues.leader.invalid', [], 403);
+        }
+        $j = $this->resolveJornada($team, $jornada);
+
+        $roster = $team->players()->orderBy('name')->get();
+        $pairs = LeaguePair::where('jornada_id', $j->id)->where('team_id', $team->id)
+            ->with(['player1:id,name', 'player2:id,name'])->get();
+
+        // Existing availability for this team's roster, keyed [player_id][day].
+        $norms = $roster->pluck('normalized_name', 'id');
+        $rows = JornadaAvailability::where('jornada_id', $j->id)
+            ->whereIn('normalized_name', $norms->values())->get();
+        $avail = [];
+        foreach ($rows as $r) {
+            $pid = $norms->search($r->normalized_name);
+            if ($pid === false) continue;
+            $avail[$pid][$r->day->toDateString()] = [
+                'off'   => (bool) $r->unavailable,
+                'from'  => $r->earliest_time ? substr((string) $r->earliest_time, 0, 5) : '',
+                'until' => $r->latest_time ? substr((string) $r->latest_time, 0, 5) : '',
+            ];
+        }
+
+        return view('public.leagues.leader.jornada', [
+            'team' => $team, 'jornada' => $j, 'roster' => $roster, 'pairs' => $pairs, 'avail' => $avail,
+        ]);
+    }
+
+    public function saveAvailability(Request $request, int $jornada)
+    {
+        $team = $this->currentTeam($request);
+        abort_unless($team, 403);
+        $j = $this->resolveJornada($team, $jornada);
+        abort_unless($j->isOpen(), 403, 'La jornada está cerrada.');
+
+        $this->submissions->saveAvailability($j, $team, (array) $request->input('avail', []));
+
+        return back()->with('status', 'Preferencias de fecha guardadas.');
+    }
+
+    public function addPair(Request $request, int $jornada)
+    {
+        $team = $this->currentTeam($request);
+        abort_unless($team, 403);
+        $j = $this->resolveJornada($team, $jornada);
+        abort_unless($j->isOpen(), 403, 'La jornada está cerrada.');
+
+        $data = $request->validate([
+            'player1_id'     => ['required', 'integer'],
+            'player2_id'     => ['nullable', 'integer'],
+            'category_label' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        [$pair, $error] = $this->submissions->addPair(
+            $j, $team, (int) $data['player1_id'], $data['player2_id'] ? (int) $data['player2_id'] : null, $data['category_label'] ?? null
+        );
+
+        return $error ? back()->withErrors(['pair' => $error]) : back()->with('status', 'Pareja agregada.');
+    }
+
+    public function removePair(Request $request, LeaguePair $pair)
+    {
+        $team = $this->currentTeam($request);
+        abort_unless($team, 403);
+        abort_unless($pair->team_id === $team->id, 404);
+        abort_unless($pair->jornada && $pair->jornada->isOpen(), 403, 'La jornada está cerrada.');
+
+        $this->submissions->removePair($pair);
+
+        return back()->with('status', 'Pareja eliminada.');
+    }
+
+    private function resolveJornada(Team $team, int $jornadaId): Jornada
+    {
+        return Jornada::where('league_id', $team->league_id)->findOrFail($jornadaId);
     }
 
     public function addPlayer(Request $request)

@@ -282,6 +282,13 @@ Route::middleware(['auth'])->group(function () {
     Route::post('leagues/{league}/teams/{team}/roster', [\App\Http\Controllers\League\TeamController::class, 'addPlayer'])->name('leagues.teams.roster.add');
     Route::delete('leagues/{league}/teams/{team}/roster/{player}', [\App\Http\Controllers\League\TeamController::class, 'removePlayer'])->name('leagues.teams.roster.remove');
 
+    // League jornadas (Phase 2), nested under a league. Staff-gated in controller.
+    Route::post('leagues/{league}/jornadas', [\App\Http\Controllers\League\JornadaController::class, 'store'])->name('leagues.jornadas.store');
+    Route::get('leagues/{league}/jornadas/{jornada}', [\App\Http\Controllers\League\JornadaController::class, 'show'])->name('leagues.jornadas.show');
+    Route::put('leagues/{league}/jornadas/{jornada}', [\App\Http\Controllers\League\JornadaController::class, 'update'])->name('leagues.jornadas.update');
+    Route::post('leagues/{league}/jornadas/{jornada}/status', [\App\Http\Controllers\League\JornadaController::class, 'updateStatus'])->name('leagues.jornadas.status');
+    Route::delete('leagues/{league}/jornadas/{jornada}', [\App\Http\Controllers\League\JornadaController::class, 'destroy'])->name('leagues.jornadas.destroy');
+
     // Circuits (admin-only; enforced in the controller). A circuit groups
     // several ranking systems as the seasons of one series.
     Route::resource('circuits', \App\Http\Controllers\CircuitController::class)->except(['show']);
@@ -444,6 +451,15 @@ if (config('league.domain')) {
             ->name('league.leader.roster.remove');
         Route::post('equipo/salir', [\App\Http\Controllers\League\LeaderPortalController::class, 'exit'])
             ->name('league.leader.exit');
+        // Per-jornada submission (availability + pairs).
+        Route::get('equipo/jornada/{jornada}', [\App\Http\Controllers\League\LeaderPortalController::class, 'jornada'])
+            ->whereNumber('jornada')->name('league.leader.jornada');
+        Route::post('equipo/jornada/{jornada}/disponibilidad', [\App\Http\Controllers\League\LeaderPortalController::class, 'saveAvailability'])
+            ->whereNumber('jornada')->name('league.leader.jornada.availability');
+        Route::post('equipo/jornada/{jornada}/parejas', [\App\Http\Controllers\League\LeaderPortalController::class, 'addPair'])
+            ->whereNumber('jornada')->name('league.leader.jornada.pair.add');
+        Route::delete('equipo/parejas/{pair}', [\App\Http\Controllers\League\LeaderPortalController::class, 'removePair'])
+            ->whereNumber('pair')->name('league.leader.jornada.pair.remove');
         Route::get('equipo/{token}', [\App\Http\Controllers\League\LeaderPortalController::class, 'enter'])
             ->name('league.leader.enter');
 

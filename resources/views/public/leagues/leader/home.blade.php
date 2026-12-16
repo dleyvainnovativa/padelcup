@@ -24,6 +24,37 @@
         </div>
         @endif
 
+        <h2 class="pp-section-title"><i class="fa-solid fa-calendar-days"></i> Jornadas</h2>
+        <div class="tc-card" style="margin-bottom:1.5rem;"><div class="tc-card__body">
+            @if(!isset($jornadas) || $jornadas->isEmpty())
+            <div style="color:var(--text-muted);">Aún no hay jornadas publicadas.</div>
+            @else
+            <table class="table align-middle mb-0">
+                <tbody>
+                    @foreach($jornadas as $j)
+                    <tr>
+                        <td>
+                            <strong>{{ $j->name }}</strong>
+                            <div class="page-sub">{{ $j->starts_on?->isoFormat('D MMM') }} – {{ $j->ends_on?->isoFormat('D MMM YYYY') }}
+                                @if($j->submission_deadline) · límite {{ $j->submission_deadline->isoFormat('D MMM, HH:mm') }}@endif
+                            </div>
+                        </td>
+                        <td>
+                            @if($j->isOpen())<span class="pp-chip pp-chip--accent">Abierta</span>
+                            @else<span class="pp-chip">{{ $j->statusLabel() }}</span>@endif
+                        </td>
+                        <td class="text-end">
+                            <a href="{{ route('league.leader.jornada', $j->id) }}" class="pp-btn pp-btn--ghost">
+                                {{ $j->isOpen() ? 'Registrar' : 'Ver' }}
+                            </a>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            @endif
+        </div></div>
+
         <h2 class="pp-section-title"><i class="fa-solid fa-people-group"></i> Roster</h2>
         <div class="tc-card" style="margin-bottom:1.5rem;"><div class="tc-card__body">
             @if($team->players->isEmpty())
