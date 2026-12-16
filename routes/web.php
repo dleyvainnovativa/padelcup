@@ -271,9 +271,11 @@ Route::middleware(['auth'])->group(function () {
     // Team leagues (Phase 0 foundation). Staff-gated in the controller; a
     // manager manages their own leagues, an admin all. Public pages are on the
     // league subdomain (see the domain group at the foot of this file).
-    Route::resource('leagues', \App\Http\Controllers\League\LeagueController::class)->except(['show']);
+    // `show` is the in-context league dashboard (Resumen) — Phase A nav shell.
+    Route::resource('leagues', \App\Http\Controllers\League\LeagueController::class);
 
     // League teams (Phase 1), nested under a league. Staff-gated in the controller.
+    Route::get('leagues/{league}/equipos', [\App\Http\Controllers\League\TeamController::class, 'index'])->name('leagues.teams.index');
     Route::post('leagues/{league}/teams', [\App\Http\Controllers\League\TeamController::class, 'store'])->name('leagues.teams.store');
     Route::get('leagues/{league}/teams/{team}/edit', [\App\Http\Controllers\League\TeamController::class, 'edit'])->name('leagues.teams.edit');
     Route::put('leagues/{league}/teams/{team}', [\App\Http\Controllers\League\TeamController::class, 'update'])->name('leagues.teams.update');
@@ -283,6 +285,7 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('leagues/{league}/teams/{team}/roster/{player}', [\App\Http\Controllers\League\TeamController::class, 'removePlayer'])->name('leagues.teams.roster.remove');
 
     // League jornadas (Phase 2), nested under a league. Staff-gated in controller.
+    Route::get('leagues/{league}/jornadas', [\App\Http\Controllers\League\JornadaController::class, 'index'])->name('leagues.jornadas.index');
     Route::post('leagues/{league}/jornadas', [\App\Http\Controllers\League\JornadaController::class, 'store'])->name('leagues.jornadas.store');
     Route::get('leagues/{league}/jornadas/{jornada}', [\App\Http\Controllers\League\JornadaController::class, 'show'])->name('leagues.jornadas.show');
     Route::put('leagues/{league}/jornadas/{jornada}', [\App\Http\Controllers\League\JornadaController::class, 'update'])->name('leagues.jornadas.update');

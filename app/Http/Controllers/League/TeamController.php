@@ -26,6 +26,16 @@ class TeamController extends Controller
         abort_unless($league->managedBy($u), 403);
     }
 
+    /** Equipos page: team list + add-team form (in-context, Phase A nav shell). */
+    public function index(League $league)
+    {
+        $this->authorizeLeague($league);
+
+        $league->load(['teams' => fn ($q) => $q->withCount('players')]);
+
+        return view('dashboard.leagues.teams', compact('league'));
+    }
+
     public function store(Request $request, League $league)
     {
         $this->authorizeLeague($league);
@@ -96,7 +106,7 @@ class TeamController extends Controller
 
         $team->delete();
 
-        return redirect()->route('leagues.edit', $league)->with('status', 'Equipo eliminado.');
+        return redirect()->route('leagues.teams.index', $league)->with('status', 'Equipo eliminado.');
     }
 
     /** Rotate the leader token — the old magic link stops working immediately. */

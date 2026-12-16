@@ -27,6 +27,18 @@ if (is_string($ctxTournament)) {
 $ctxTournament = \App\Models\Tournament::where('slug', $ctxTournament)->first();
 }
 $inTournament = $isStaff && $ctxTournament instanceof \App\Models\Tournament;
+
+// League context (same idea as tournaments): inside /leagues/{league}/… the
+// sidebar swaps to that league's working nav. Manager routes bind {league} by
+// id (implicit binding), so this is usually already a model; resolve a raw
+// string defensively by id or slug.
+$ctxLeague = request()->route('league');
+if (is_string($ctxLeague)) {
+$ctxLeague = \App\Models\League::where('slug', $ctxLeague)
+    ->orWhere('id', ctype_digit($ctxLeague) ? (int) $ctxLeague : 0)
+    ->first();
+}
+$inLeague = $isStaff && $ctxLeague instanceof \App\Models\League;
 @endphp
 
 <aside class="sidebar" id="appSidebar">
@@ -107,6 +119,52 @@ $inTournament = $isStaff && $ctxTournament instanceof \App\Models\Tournament;
     <a href="{{ $to('public.tournament', $ctxTournament) }}" class="nav-item" target="_blank" rel="noopener">
         <i class="fa-solid fa-up-right-from-square"></i> Ver página pública
     </a>
+
+    @elseif($inLeague)
+    {{-- ============== STAFF · LEAGUE CONTEXT ============== --}}
+    <a href="{{ $to('leagues.index') }}" class="nav-item nav-back">
+        <i class="fa-solid fa-arrow-left"></i> Todas las ligas
+    </a>
+
+    <div class="nav-tournament" title="{{ $ctxLeague->name }}">
+        <i class="fa-solid fa-people-group"></i>
+        <span>{{ \Illuminate\Support\Str::limit($ctxLeague->name, 22) }}</span>
+    </div>
+
+    <a href="{{ $to('leagues.show', $ctxLeague) }}" class="nav-item {{ $isActive('leagues.show') }}">
+        <i class="fa-solid fa-circle-info"></i> Resumen
+    </a>
+
+    <div class="nav-label">Operación</div>
+    <a href="{{ $to('leagues.teams.index', $ctxLeague) }}" class="nav-item {{ $isActive('leagues.teams.*') }}">
+        <i class="fa-solid fa-user-group"></i> Equipos
+    </a>
+    <a href="{{ $to('leagues.jornadas.index', $ctxLeague) }}" class="nav-item {{ $isActive('leagues.jornadas.*') }}">
+        <i class="fa-solid fa-calendar-days"></i> Jornadas
+    </a>
+    <a href="{{ $to('leagues.standings', $ctxLeague) }}" class="nav-item {{ $isActive('leagues.standings') }}">
+        <i class="fa-solid fa-ranking-star"></i> Posiciones
+    </a>
+    @if(\Route::has('leagues.import.form'))
+    <a href="{{ $to('leagues.import.form', $ctxLeague) }}" class="nav-item {{ $isActive('leagues.import.*') }}">
+        <i class="fa-solid fa-file-import"></i> Importar
+    </a>
+    @endif
+    <a href="{{ $to('leagues.stats', $ctxLeague) }}" class="nav-item {{ $isActive('leagues.stats') }}">
+        <i class="fa-solid fa-file-pdf"></i> Estadísticas
+    </a>
+
+    <div class="nav-label">Configuración</div>
+    <a href="{{ $to('leagues.edit', $ctxLeague) }}" class="nav-item {{ $isActive('leagues.edit') }}">
+        <i class="fa-solid fa-gear"></i> Ajustes
+    </a>
+
+    @if(\Route::has('league.public.show'))
+    <div class="nav-label">Vista pública</div>
+    <a href="{{ $to('league.public.show', $ctxLeague->slug) }}" class="nav-item" target="_blank" rel="noopener">
+        <i class="fa-solid fa-up-right-from-square"></i> Ver página pública
+    </a>
+    @endif
 
     @elseif($isStaff)
     {{-- ============== STAFF · GLOBAL CONTEXT ============== --}}

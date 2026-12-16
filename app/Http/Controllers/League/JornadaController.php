@@ -22,6 +22,16 @@ class JornadaController extends Controller
         abort_unless($league->managedBy($u), 403);
     }
 
+    /** Jornadas page: round list + add-jornada form (in-context, Phase A nav shell). */
+    public function index(League $league)
+    {
+        $this->authorizeLeague($league);
+
+        $league->load('jornadas');
+
+        return view('dashboard.leagues.jornadas', compact('league'));
+    }
+
     public function store(Request $request, League $league)
     {
         $this->authorizeLeague($league);
@@ -119,6 +129,6 @@ class JornadaController extends Controller
 
         $jornada->delete();
 
-        return redirect()->route('leagues.edit', $league)->with('status', 'Jornada eliminada.');
+        return redirect()->route('leagues.jornadas.index', $league)->with('status', 'Jornada eliminada.');
     }
 }

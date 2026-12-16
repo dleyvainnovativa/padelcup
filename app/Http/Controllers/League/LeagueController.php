@@ -35,6 +35,22 @@ class LeagueController extends Controller
         return view('dashboard.leagues.index', compact('leagues'));
     }
 
+    /** In-context league dashboard (Resumen) — the landing when you open a league. */
+    public function show(League $league)
+    {
+        $this->requireStaff();
+        abort_unless($league->managedBy(Auth::user()), 403);
+
+        $league->loadCount([
+            'teams',
+            'jornadas',
+            'jornadas as open_jornadas_count' => fn ($q) => $q->where('status', 'abierta'),
+            'jornadas as scheduled_jornadas_count' => fn ($q) => $q->where('status', 'calendarizada'),
+        ]);
+
+        return view('dashboard.leagues.show', compact('league'));
+    }
+
     public function create()
     {
         $this->requireStaff();
@@ -61,8 +77,8 @@ class LeagueController extends Controller
             ]);
         }
 
-        return redirect()->route('leagues.edit', $league)
-            ->with('status', 'Liga creada.');
+        return redirect()->route('leagues.show', $league)
+            ->with('status', 'Liga creada. Agrega equipos y crea tu primera jornada.');
     }
 
     public function edit(League $league)

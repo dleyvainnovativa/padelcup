@@ -51,8 +51,8 @@
                         <i class="fa-solid fa-arrow-up-right-from-square"></i>
                     </a>
                     @endif
-                    <a href="{{ route('leagues.edit', $l) }}" class="btn btn-soft btn-sm">
-                        <i class="fa-solid fa-pen me-1"></i> Editar
+                    <a href="{{ route('leagues.show', $l) }}" class="btn btn-accent btn-sm">
+                        Abrir <i class="fa-solid fa-arrow-right ms-1"></i>
                     </a>
                 </td>
             </tr>
