@@ -268,6 +268,11 @@ Route::middleware(['auth'])->group(function () {
         ->whereNumber('index')
         ->name('ranking-systems.info.partners.delete');
 
+    // Team leagues (Phase 0 foundation). Staff-gated in the controller; a
+    // manager manages their own leagues, an admin all. Public pages are on the
+    // league subdomain (see the domain group at the foot of this file).
+    Route::resource('leagues', \App\Http\Controllers\League\LeagueController::class)->except(['show']);
+
     // Circuits (admin-only; enforced in the controller). A circuit groups
     // several ranking systems as the seasons of one series.
     Route::resource('circuits', \App\Http\Controllers\CircuitController::class)->except(['show']);
@@ -414,5 +419,17 @@ Route::middleware(['auth', 'role:player'])->prefix('mi-perfil')->name('player.')
     Route::post('reclamar', [PlayerClaimController::class, 'store'])->name('claim.store');
     Route::get('reclamos', [PlayerClaimController::class, 'index'])->name('claims');
 });
+// Team-league public pages on their own subdomain (liga.voleo.mx). Only
+// registered when LEAGUE_DOMAIN is set, so local/main routing is untouched
+// until the subdomain is pointed at this app.
+if (config('league.domain')) {
+    Route::domain(config('league.domain'))->group(function () {
+        Route::get('/', [\App\Http\Controllers\League\PublicLeagueController::class, 'index'])
+            ->name('league.public.index');
+        Route::get('/{league:slug}', [\App\Http\Controllers\League\PublicLeagueController::class, 'show'])
+            ->name('league.public.show');
+    });
+}
+
 // Webhooks (CSRF-exempt; see routes/webhooks.php for bootstrap notes)
 require __DIR__ . '/webhooks.php';

@@ -126,6 +126,9 @@ $inTournament = $isStaff && $ctxTournament instanceof \App\Models\Tournament;
         <i class="fa-solid fa-trophy"></i> Circuitos
     </a>
     @endif
+    <a href="{{ $to('leagues.index') }}" class="nav-item {{ $isActive('leagues.*') }}">
+        <i class="fa-solid fa-people-group"></i> Ligas
+    </a>
     <a href="{{ $to('payments.index') }}" class="nav-item {{ $isActive('payments.*') }}">
         <i class="fa-solid fa-credit-card"></i> Pagos
     </a>
