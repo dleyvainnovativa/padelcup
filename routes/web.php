@@ -302,6 +302,9 @@ Route::middleware(['auth'])->group(function () {
     // League standings (Phase 4).
     Route::get('leagues/{league}/posiciones', [\App\Http\Controllers\League\StandingsController::class, 'show'])->name('leagues.standings');
 
+    // League stats PDF (Phase 5).
+    Route::get('leagues/{league}/estadisticas', [\App\Http\Controllers\League\LeagueStatsController::class, 'pdf'])->name('leagues.stats');
+
     // Circuits (admin-only; enforced in the controller). A circuit groups
     // several ranking systems as the seasons of one series.
     Route::resource('circuits', \App\Http\Controllers\CircuitController::class)->except(['show']);

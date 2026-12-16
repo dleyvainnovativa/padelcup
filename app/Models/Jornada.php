@@ -30,14 +30,16 @@ class Jornada extends Model
         'day_end',
         'slot_minutes',
         'courts',
+        'deadline_reminded_at',
     ];
 
     protected $casts = [
         'starts_on'           => 'date',
         'ends_on'             => 'date',
-        'submission_deadline' => 'datetime',
-        'slot_minutes'        => 'integer',
-        'courts'              => 'integer',
+        'submission_deadline'  => 'datetime',
+        'deadline_reminded_at' => 'datetime',
+        'slot_minutes'         => 'integer',
+        'courts'               => 'integer',
     ];
 
     public function league(): BelongsTo

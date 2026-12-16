@@ -31,7 +31,9 @@ class PublicLeagueController extends Controller
 
         $standings = app(\App\Services\League\LeagueStandingsService::class)->forLeague($league);
 
-        return view('public.leagues.show', compact('league', 'jornadas', 'standings'));
+        $teams = $league->teams()->where('is_active', true)->withCount('players')->get();
+
+        return view('public.leagues.show', compact('league', 'jornadas', 'standings', 'teams'));
     }
 
     /** GET /{league:slug}/jornada/{jornada} — public calendar for a jornada. */

@@ -23,6 +23,9 @@
         <a href="{{ route('leagues.standings', $league) }}" class="btn btn-soft">
             <i class="fa-solid fa-ranking-star me-1"></i> Posiciones
         </a>
+        <a href="{{ route('leagues.stats', $league) }}" class="btn btn-soft">
+            <i class="fa-solid fa-file-pdf me-1"></i> Estadísticas (PDF)
+        </a>
     </div>
 </div>
 

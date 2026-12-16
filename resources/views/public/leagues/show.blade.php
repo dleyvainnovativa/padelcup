@@ -43,6 +43,23 @@
         </div></div>
         @endif
 
+        @if(isset($teams) && $teams->isNotEmpty())
+        <h2 class="pp-section-title"><i class="fa-solid fa-people-group"></i> Equipos</h2>
+        <div class="pp-grid" style="margin-bottom:1.5rem;">
+            @foreach($teams as $t)
+            <div class="pp-card" style="cursor:default;">
+                <div class="pp-card__body">
+                    <div class="pp-card__name">{{ $t->name }}</div>
+                    <div class="pp-card__chips">
+                        @if($t->region)<span class="pp-chip">{{ $t->region }}</span>@endif
+                        <span class="pp-chip pp-chip--accent">{{ $t->players_count }} jugadores</span>
+                    </div>
+                </div>
+            </div>
+            @endforeach
+        </div>
+        @endif
+
         <h2 class="pp-section-title"><i class="fa-solid fa-calendar-days"></i> Calendario por jornada</h2>
         @if($jornadas->isEmpty())
         <div class="pp-empty">El calendario aparecerá aquí cuando se publiquen las jornadas.</div>
