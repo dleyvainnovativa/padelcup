@@ -273,6 +273,15 @@ Route::middleware(['auth'])->group(function () {
     // league subdomain (see the domain group at the foot of this file).
     Route::resource('leagues', \App\Http\Controllers\League\LeagueController::class)->except(['show']);
 
+    // League teams (Phase 1), nested under a league. Staff-gated in the controller.
+    Route::post('leagues/{league}/teams', [\App\Http\Controllers\League\TeamController::class, 'store'])->name('leagues.teams.store');
+    Route::get('leagues/{league}/teams/{team}/edit', [\App\Http\Controllers\League\TeamController::class, 'edit'])->name('leagues.teams.edit');
+    Route::put('leagues/{league}/teams/{team}', [\App\Http\Controllers\League\TeamController::class, 'update'])->name('leagues.teams.update');
+    Route::delete('leagues/{league}/teams/{team}', [\App\Http\Controllers\League\TeamController::class, 'destroy'])->name('leagues.teams.destroy');
+    Route::post('leagues/{league}/teams/{team}/link', [\App\Http\Controllers\League\TeamController::class, 'regenerateLink'])->name('leagues.teams.link');
+    Route::post('leagues/{league}/teams/{team}/roster', [\App\Http\Controllers\League\TeamController::class, 'addPlayer'])->name('leagues.teams.roster.add');
+    Route::delete('leagues/{league}/teams/{team}/roster/{player}', [\App\Http\Controllers\League\TeamController::class, 'removePlayer'])->name('leagues.teams.roster.remove');
+
     // Circuits (admin-only; enforced in the controller). A circuit groups
     // several ranking systems as the seasons of one series.
     Route::resource('circuits', \App\Http\Controllers\CircuitController::class)->except(['show']);
@@ -426,6 +435,18 @@ if (config('league.domain')) {
     Route::domain(config('league.domain'))->group(function () {
         Route::get('/', [\App\Http\Controllers\League\PublicLeagueController::class, 'index'])
             ->name('league.public.index');
+        // Team-leader portal (magic link → session-scoped to one team).
+        Route::get('equipo', [\App\Http\Controllers\League\LeaderPortalController::class, 'home'])
+            ->name('league.leader.home');
+        Route::post('equipo/roster', [\App\Http\Controllers\League\LeaderPortalController::class, 'addPlayer'])
+            ->name('league.leader.roster.add');
+        Route::delete('equipo/roster/{player}', [\App\Http\Controllers\League\LeaderPortalController::class, 'removePlayer'])
+            ->name('league.leader.roster.remove');
+        Route::post('equipo/salir', [\App\Http\Controllers\League\LeaderPortalController::class, 'exit'])
+            ->name('league.leader.exit');
+        Route::get('equipo/{token}', [\App\Http\Controllers\League\LeaderPortalController::class, 'enter'])
+            ->name('league.leader.enter');
+
         Route::get('/{league:slug}', [\App\Http\Controllers\League\PublicLeagueController::class, 'show'])
             ->name('league.public.show');
     });

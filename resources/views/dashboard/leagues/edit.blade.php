@@ -27,20 +27,70 @@
     <form method="POST" action="{{ route('leagues.update', $league) }}" enctype="multipart/form-data">
         @method('PUT')
         @include('dashboard.leagues._form')
-        <div class="mt-3 d-flex gap-2">
+        <div class="mt-3">
             <button class="btn btn-accent"><i class="fa-solid fa-check me-1"></i> Guardar</button>
-            <form method="POST" action="{{ route('leagues.destroy', $league) }}"
-                  onsubmit="return confirm('¿Eliminar la liga?');" class="d-inline">
-                @csrf @method('DELETE')
-                <button class="btn btn-soft text-danger"><i class="fa-solid fa-trash me-1"></i> Eliminar</button>
-            </form>
         </div>
+    </form>
+
+    <hr style="border-color:var(--border);">
+    <form method="POST" action="{{ route('leagues.destroy', $league) }}"
+          onsubmit="return confirm('¿Eliminar la liga?');">
+        @csrf @method('DELETE')
+        <button class="btn btn-soft btn-sm text-danger"><i class="fa-solid fa-trash me-1"></i> Eliminar liga</button>
     </form>
 </div></div>
 
-{{-- Next phases land here --}}
-<div class="tc-card"><div class="tc-card__body" style="color:var(--text-muted);">
-    <strong>Próximamente:</strong> equipos y líderes (Fase 1), jornadas y preferencias
-    (Fase 2), enfrentamientos y calendario (Fase 3), resultados y tabla de posiciones (Fase 4).
+{{-- Teams --}}
+<div class="tc-card mb-3"><div class="tc-card__body">
+    <h2 class="h5 mb-1">Equipos</h2>
+    <div class="page-sub mb-3">Cada equipo tiene una región, un líder (con enlace de acceso) y su roster.</div>
+
+    @if($league->teams->isEmpty())
+    <div style="color:var(--text-muted);" class="mb-3">Aún no hay equipos.</div>
+    @else
+    <table class="table align-middle mb-3">
+        <thead><tr>
+            <th>Equipo</th><th>Región</th><th>Líder</th><th class="text-center">Roster</th><th class="text-end">Acciones</th>
+        </tr></thead>
+        <tbody>
+            @foreach($league->teams as $t)
+            <tr>
+                <td><strong>{{ $t->name }}</strong></td>
+                <td>{{ $t->region ?? '—' }}</td>
+                <td>{{ $t->leader_name ?? '—' }}</td>
+                <td class="text-center">{{ $t->players_count ?? $t->players->count() }}</td>
+                <td class="text-end">
+                    <a href="{{ route('leagues.teams.edit', [$league, $t]) }}" class="btn btn-soft btn-sm">
+                        <i class="fa-solid fa-pen me-1"></i> Gestionar
+                    </a>
+                </td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+    @endif
+
+    <form method="POST" action="{{ route('leagues.teams.store', $league) }}" class="row g-2 align-items-end">
+        @csrf
+        <div class="col-md-3">
+            <label class="form-label">Nombre del equipo</label>
+            <input type="text" name="name" class="form-control" required placeholder="Veracruz">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label">Región</label>
+            <input type="text" name="region" class="form-control" placeholder="Golfo">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Líder (nombre)</label>
+            <input type="text" name="leader_name" class="form-control" placeholder="Opcional">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Líder (email/tel)</label>
+            <input type="text" name="leader_email" class="form-control" placeholder="correo (opcional)">
+        </div>
+        <div class="col-md-1">
+            <button class="btn btn-accent w-100"><i class="fa-solid fa-plus"></i></button>
+        </div>
+    </form>
 </div></div>
 @endsection
