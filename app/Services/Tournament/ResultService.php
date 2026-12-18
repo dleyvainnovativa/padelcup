@@ -157,8 +157,9 @@ class ResultService
             // Lock the tournament on the first confirmed result.
             $match->category->tournament->lock();
 
-            // Bracket progression (group_id null).
-            if ($match->group_id === null) {
+            // Bracket progression (group_id null). Team round-robin matches also
+            // have group_id null but are NOT brackets — never advance them.
+            if ($match->group_id === null && ! $match->category->isTeamRoundRobin()) {
                 $this->brackets->advanceWinner($match->fresh());
             }
 
@@ -207,7 +208,7 @@ class ResultService
 
             $match->category->tournament->lock();
 
-            if ($match->group_id === null) {
+            if ($match->group_id === null && ! $match->category->isTeamRoundRobin()) {
                 $this->brackets->advanceWinner($match->fresh());
             }
 
@@ -235,7 +236,7 @@ class ResultService
             $this->audit($match, $by, 'edited', $before);
 
             // Bracket: if the winner changed, re-propagate downstream.
-            if ($match->group_id === null && $oldWinner !== $winnerId) {
+            if ($match->group_id === null && ! $match->category->isTeamRoundRobin() && $oldWinner !== $winnerId) {
                 $this->repropagate($match->fresh());
             }
 
@@ -262,7 +263,7 @@ class ResultService
     {
         return DB::transaction(function () use ($match, $by) {
             $before = $match->only(['state', 'sets', 'winner_pair_id', 'result_type']);
-            $isBracket = $match->group_id === null;
+            $isBracket = $match->group_id === null && ! $match->category->isTeamRoundRobin();
             $hadWinner = $match->winner_pair_id !== null;
 
             $match->update([

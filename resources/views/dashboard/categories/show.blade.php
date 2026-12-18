@@ -32,6 +32,9 @@ $belowMin = $occupied < $category->min_pairs;
             @if($category->format->hasBracket())
             <a href="{{ route('draw.bracket', [$tournament, $category]) }}" class="btn btn-soft"><i class="fa-solid fa-sitemap me-1"></i> Llave</a>
             @endif
+            @if($category->isTeamRoundRobin())
+            <a href="{{ route('draw.teamrr', [$tournament, $category]) }}" class="btn btn-soft"><i class="fa-solid fa-people-group me-1"></i> Rol por equipos</a>
+            @endif
             <a href="{{ route('results.index', [$tournament, $category]) }}" class="btn btn-soft"><i class="fa-solid fa-flag-checkered me-1"></i> Resultados</a>
             <a href="{{ route('pairs.import.form', [$tournament, $category]) }}" class="btn btn-soft"><i class="fa-solid fa-file-csv me-1"></i> Importar CSV</a>
             <a href="{{ route('categories.edit', [$tournament, $category]) }}" class="btn btn-soft"><i class="fa-solid fa-pen me-1"></i> Editar</a>
@@ -52,6 +55,17 @@ $belowMin = $occupied < $category->min_pairs;
             <div style="font-size:13px;">Las parejas están listas. Genera los grupos y los partidos.</div>
             <a href="{{ route('draw.groups.preview', [$tournament, $category]) }}" class="btn btn-accent btn-sm">
                 <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Generar grupos
+            </a>
+        </div>
+    </div>
+    @endif
+
+    @if($category->isTeamRoundRobin())
+    <div class="tc-card mb-3" style="border-color:var(--accent);">
+        <div class="tc-card__body d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div style="font-size:13px;">Formato por equipos. Arma el rol desde las parejas de cada equipo.</div>
+            <a href="{{ route('draw.teamrr', [$tournament, $category]) }}" class="btn btn-accent btn-sm">
+                <i class="fa-solid fa-people-group me-1"></i> Ir al rol por equipos
             </a>
         </div>
     </div>

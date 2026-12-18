@@ -127,6 +127,10 @@ Route::middleware(['auth'])->group(function () {
             Route::get('llave/pdf', [\App\Http\Controllers\Dashboard\DrawController::class, 'bracketPdf'])->name('draw.bracket.pdf');
             Route::get('llave/preview', [\App\Http\Controllers\Dashboard\DrawController::class, 'bracketPreview'])->name('draw.bracket.preview');
             Route::post('ganadores-por-grupo', [\App\Http\Controllers\Dashboard\DrawController::class, 'savePerGroupWinners'])->name('draw.winnersPerGroup');
+
+            // Team round-robin draw (Phase 4): planner → GameMatch rows.
+            Route::get('rol-equipos', [\App\Http\Controllers\Dashboard\TeamRoundRobinDrawController::class, 'show'])->name('draw.teamrr');
+            Route::post('rol-equipos/generar', [\App\Http\Controllers\Dashboard\TeamRoundRobinDrawController::class, 'generate'])->name('draw.teamrr.generate');
             // Results (Phase 6)
             Route::get('resultados', [\App\Http\Controllers\Dashboard\ResultController::class, 'index'])->name('results.index');
             Route::post('partidos/{match}/confirmar', [\App\Http\Controllers\Dashboard\ResultController::class, 'confirm'])->name('results.confirm');
