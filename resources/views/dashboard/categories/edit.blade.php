@@ -25,13 +25,16 @@
                 @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>
 
-            <div class="row g-3">
+            <div class="row g-3" x-data="{ fmt: '{{ old('format', $category->format->value) }}', P: {{ (int) old('trr_pairs_per_team', $category->trr_pairs_per_team ?? 2) }}, T: {{ (int) ($teamCount ?? 0) }}, allowed(){ let a=this.T-1, b=this.P; if(a<1||b<1) return []; let g=(x,y)=>y?g(y,x%y):x; let step=a/g(b,a); let out=[]; for(let m=step;m<=b*a;m+=step) out.push(m); return out; } }">
                 <div class="col-12 col-md-6">
                     <label class="form-label" style="font-size:13px;font-weight:500;">Formato</label>
-                    <select name="format" class="form-select" style="border-radius:var(--radius);">
+                    <select name="format" x-model="fmt" class="form-select" style="border-radius:var(--radius);">
                         <option value="round_robin" @selected($category->format->value==='round_robin')>Round-robin</option>
                         <option value="elimination" @selected($category->format->value==='elimination')>Eliminación</option>
                         <option value="hybrid" @selected($category->format->value==='hybrid')>Grupos → eliminación</option>
+                        @if($tournament->team_mode || $category->isTeamRoundRobin())
+                        <option value="team_round_robin" @selected($category->format->value==='team_round_robin')>Round-robin por equipos</option>
+                        @endif
                     </select>
                     @error('format')<div class="text-danger" style="font-size:12px;margin-top:4px;">{{ $message }}</div>@enderror
                     @if($catHasResults)
@@ -39,6 +42,32 @@
                         Cambiar el formato reconstruye la estructura y borra los partidos y resultados actuales.
                     </div>
                     @endif
+                </div>
+
+                {{-- Team round-robin config — shown only for that format --}}
+                <div class="col-12" x-show="fmt==='team_round_robin'" x-cloak>
+                    <div class="tc-card" style="background:var(--bg-subtle);"><div class="tc-card__body">
+                        <div style="font-size:13px;font-weight:600;" class="mb-2">Configuración por equipos</div>
+                        <div class="page-sub mb-3">Equipos activos en el torneo: <strong>{{ $teamCount ?? 0 }}</strong> (T).</div>
+                        <div class="row g-3">
+                            <div class="col-6 col-md-4">
+                                <label class="form-label" style="font-size:13px;font-weight:500;">Parejas por equipo (P)</label>
+                                <input type="number" name="trr_pairs_per_team" x-model.number="P" min="1" max="64"
+                                    value="{{ old('trr_pairs_per_team', $category->trr_pairs_per_team) }}" class="form-control @error('trr_pairs_per_team') is-invalid @enderror" style="border-radius:var(--radius);">
+                                @error('trr_pairs_per_team')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label class="form-label" style="font-size:13px;font-weight:500;">Partidos por pareja (M)</label>
+                                <input type="number" name="trr_matches_per_pair" min="1"
+                                    value="{{ old('trr_matches_per_pair', $category->trr_matches_per_pair) }}" class="form-control @error('trr_matches_per_pair') is-invalid @enderror" style="border-radius:var(--radius);">
+                                @error('trr_matches_per_pair')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                        </div>
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">
+                            <template x-if="T<2"><span>Agrega al menos 2 equipos activos para poder generar.</span></template>
+                            <template x-if="T>=2 && allowed().length"><span>Valores permitidos de M: <strong x-text="allowed().join(', ')"></strong>.</span></template>
+                        </div>
+                    </div></div>
                 </div>
                 <div class="col-12 col-md-4">
                     <label class="form-label" style="font-size:13px;font-weight:500;">Modalidad</label>

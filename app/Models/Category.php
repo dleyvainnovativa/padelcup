@@ -29,6 +29,8 @@ class Category extends Model
         'bracket_separation',
         'min_pairs',
         'max_pairs',
+        'trr_pairs_per_team',
+        'trr_matches_per_pair',
         'price_centavos',
         'registration_opens_at',
         'registration_closes_at',
@@ -205,6 +207,12 @@ class Category extends Model
     public function isSingles(): bool
     {
         return $this->play_format === \App\Enums\CategoryPlayFormat::Singles;
+    }
+
+    /** True when this category uses the team round-robin format. */
+    public function isTeamRoundRobin(): bool
+    {
+        return $this->format === CategoryFormat::TeamRoundRobin;
     }
     public function winnersForGroupPosition(int $position): int
     {

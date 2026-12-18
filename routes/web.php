@@ -65,6 +65,14 @@ Route::middleware(['auth'])->group(function () {
 
     // Categories (nested under tournament)
     Route::prefix('tournaments/{tournament}')->group(function () {
+        // Team-event teams (Phase 2). Manager-gated via TournamentPolicy@update.
+        Route::get('equipos', [\App\Http\Controllers\Dashboard\TournamentTeamController::class, 'index'])->name('tournament.teams.index');
+        Route::post('equipos', [\App\Http\Controllers\Dashboard\TournamentTeamController::class, 'store'])->name('tournament.teams.store');
+        Route::get('equipos/{team}/editar', [\App\Http\Controllers\Dashboard\TournamentTeamController::class, 'edit'])->name('tournament.teams.edit');
+        Route::put('equipos/{team}', [\App\Http\Controllers\Dashboard\TournamentTeamController::class, 'update'])->name('tournament.teams.update');
+        Route::post('equipos/{team}/enlace', [\App\Http\Controllers\Dashboard\TournamentTeamController::class, 'regenerateLink'])->name('tournament.teams.link');
+        Route::delete('equipos/{team}', [\App\Http\Controllers\Dashboard\TournamentTeamController::class, 'destroy'])->name('tournament.teams.destroy');
+
         Route::get('categories/create', [CategoryController::class, 'create'])->name('categories.create');
         Route::post('categories', [CategoryController::class, 'store'])->name('categories.store');
         Route::get('categories/{category}', [CategoryController::class, 'show'])->name('categories.show');

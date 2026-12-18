@@ -28,11 +28,43 @@ class StoreCategoryRequest extends FormRequest
             'bracket_seeding' => ['nullable', new Enum(\App\Enums\BracketSeeding::class)],
             'min_pairs' => ['nullable', 'integer', 'min:0'],
             'max_pairs' => ['nullable', 'integer', 'min:1', 'gte:min_pairs'],
+            // Team round-robin config (only when that format is chosen).
+            'trr_pairs_per_team' => ['nullable', 'required_if:format,team_round_robin', 'integer', 'min:1', 'max:64'],
+            'trr_matches_per_pair' => ['nullable', 'required_if:format,team_round_robin', 'integer', 'min:1'],
             'price_centavos' => ['required', 'integer', 'min:0'],
             'has_third_place' => ['nullable', 'boolean'],
             'public_hidden' => ['boolean'],
             'whatsapp_group_url' => ['nullable', 'url', 'starts_with:https://chat.whatsapp.com/'],
         ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($v) {
+            if ($this->input('format') !== CategoryFormat::TeamRoundRobin->value) {
+                return;
+            }
+            $tournament = $this->route('tournament');
+            $T = $tournament instanceof \App\Models\Tournament
+                ? $tournament->teams()->where('is_active', true)->count()
+                : 0;
+
+            if ($T < 2) {
+                $v->errors()->add('format', 'El modo por equipos necesita al menos 2 equipos activos. Agrega equipos antes de crear la categoría.');
+                return;
+            }
+
+            $P = (int) $this->input('trr_pairs_per_team');
+            $M = (int) $this->input('trr_matches_per_pair');
+            if ($P < 1 || $M < 1) {
+                return; // required_if already flags the empties
+            }
+
+            $res = (new \App\Services\TeamRoundRobin\TeamRoundRobinPlanner())->validate($T, $P, $M);
+            if (! $res['valid']) {
+                $v->errors()->add('trr_matches_per_pair', $res['reason']);
+            }
+        });
     }
 
     protected function prepareForValidation(): void

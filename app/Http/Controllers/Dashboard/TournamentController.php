@@ -119,6 +119,7 @@ class TournamentController extends Controller
         $tournament->update([
             ...$data,
             'is_listed' => $request->boolean('is_listed'),
+            'team_mode' => $request->boolean('team_mode'),
         ]);
 
         // Normalize before comparing so a save that doesn't touch scheduling

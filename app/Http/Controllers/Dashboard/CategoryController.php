@@ -13,7 +13,9 @@ class CategoryController extends Controller
     {
         $this->authorize('update', $tournament);
 
-        return view('dashboard.categories.create', compact('tournament'));
+        $teamCount = $tournament->teams()->where('is_active', true)->count();
+
+        return view('dashboard.categories.create', compact('tournament', 'teamCount'));
     }
 
     public function store(StoreCategoryRequest $request, Tournament $tournament)
@@ -54,7 +56,9 @@ class CategoryController extends Controller
         $this->authorize('update', $category);
         abort_unless($category->tournament_id === $tournament->id, 404);
 
-        return view('dashboard.categories.edit', compact('tournament', 'category'));
+        $teamCount = $tournament->teams()->where('is_active', true)->count();
+
+        return view('dashboard.categories.edit', compact('tournament', 'category', 'teamCount'));
     }
 
     public function update(
@@ -106,7 +110,9 @@ class CategoryController extends Controller
         // Rebuild for the new format, clearing the stage it no longer has. force:
         // the results case was already confirmed above; a fresh category rebuilds
         // losslessly; too few pairs → nothing to build (just saved).
-        if ($formatChanging) {
+        // Team round-robin has no groups/bracket to regenerate — its draw is the
+        // planner (Phase 4), so skip the group/bracket regeneration entirely.
+        if ($formatChanging && ! $category->isTeamRoundRobin()) {
             $res = $structureRegen->regenerateAll($category->fresh(), force: true);
             if (! empty($res['ok'])) {
                 $deleted = (int) ($res['deleted_results'] ?? 0);

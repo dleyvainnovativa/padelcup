@@ -37,6 +37,7 @@ class Tournament extends Model
         'registration_opens_at',
         'registration_closes_at',
         'phase',
+        'team_mode',
         'locked_at',
         'is_listed',
         'invitation_ttl_hours',
@@ -57,6 +58,7 @@ class Tournament extends Model
             'registration_opens_at' => 'datetime',
             'registration_closes_at' => 'datetime',
             'phase' => TournamentPhase::class,
+            'team_mode' => 'boolean',
             'public_court_visibility' => \App\Enums\PublicCourtVisibility::class,
             'locked_at' => 'datetime',
             'expiry_policy' => ExpiryPolicy::class,
@@ -106,6 +108,11 @@ class Tournament extends Model
     public function courts()
     {
         return $this->hasManyThrough(Court::class, Venue::class);
+    }
+
+    public function teams()
+    {
+        return $this->hasMany(\App\Models\TournamentTeam::class);
     }
 
     public function categories()

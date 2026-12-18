@@ -236,6 +236,15 @@
                 Ocultar anuncios globales en este torneo
             </label>
 
+            <div class="form-check mt-3">
+                <input type="hidden" name="team_mode" value="0">
+                <input type="checkbox" name="team_mode" id="team_mode" value="1" class="form-check-input" @checked(old('team_mode', $tournament->team_mode))>
+                <label for="team_mode" class="form-check-label" style="font-size:13px;">
+                    Modo por equipos (round-robin por equipos)
+                    <span style="display:block;font-size:12px;color:var(--text-faint);">Habilita la gestión de Equipos y el formato “Round-robin por equipos” en las categorías.</span>
+                </label>
+            </div>
+
             <div class="d-flex justify-content-between align-items-center mt-4">
                 <div class="d-flex gap-2">
                     <button type="submit" class="btn btn-accent">Guardar</button>

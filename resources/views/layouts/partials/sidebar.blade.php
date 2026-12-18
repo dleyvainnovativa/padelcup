@@ -83,6 +83,11 @@ $inLeague = $isStaff && $ctxLeague instanceof \App\Models\League;
     <a href="{{ $to('categories.create', $ctxTournament) }}" class="nav-item {{ $isActive('categories.create') }}">
         <i class="fa-solid fa-layer-group"></i> Nueva categoría
     </a>
+    @if($ctxTournament->team_mode)
+    <a href="{{ $to('tournament.teams.index', $ctxTournament) }}" class="nav-item {{ $isActive('tournament.teams.*') }}">
+        <i class="fa-solid fa-people-group"></i> Equipos
+    </a>
+    @endif
 
     <div class="nav-label">Operación</div>
     <a href="{{ $to('schedule.index', $ctxTournament) }}" class="nav-item {{ $isActive('schedule.*') }}">

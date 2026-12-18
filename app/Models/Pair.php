@@ -12,6 +12,7 @@ class Pair extends Model
 
     protected $fillable = [
         'category_id',
+        'tournament_team_id',
         'is_singles',
         'player1_id',
         'player2_id',
@@ -33,6 +34,12 @@ class Pair extends Model
     public function category()
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /** Team this pair belongs to, in a team-event tournament (null otherwise). */
+    public function team()
+    {
+        return $this->belongsTo(\App\Models\TournamentTeam::class, 'tournament_team_id');
     }
 
     public function player1()
