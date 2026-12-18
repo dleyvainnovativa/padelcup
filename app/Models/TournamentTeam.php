@@ -43,6 +43,12 @@ class TournamentTeam extends Model
         return $this->hasMany(Pair::class, 'tournament_team_id');
     }
 
+    /** Per-category roster entries (who the team can field in each category). */
+    public function rosterEntries(): HasMany
+    {
+        return $this->hasMany(TeamRosterEntry::class, 'tournament_team_id');
+    }
+
     public function managedBy(?User $user): bool
     {
         if (! $user) {

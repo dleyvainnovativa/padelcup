@@ -14,6 +14,11 @@
         <h1>Equipos</h1>
         <div class="page-sub">Las escuadras de este torneo por equipos. Cada equipo tiene un líder que arma sus parejas por categoría.</div>
     </div>
+    @if(\Route::has('tournament.teams.import.form'))
+    <a href="{{ route('tournament.teams.import.form', $tournament) }}" class="btn btn-soft">
+        <i class="fa-solid fa-file-import me-1"></i> Importar
+    </a>
+    @endif
 </div>
 
 @include('dashboard.partials.flash')
