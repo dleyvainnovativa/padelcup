@@ -22,10 +22,10 @@
 </div>
 @endif
 
-@if(!empty($preview['unknown_categories']))
-<div class="alert py-2 px-3 mb-3" style="font-size:13px;border-radius:var(--radius);background:color-mix(in srgb, var(--warning,#f5a623) 12%, var(--surface));border:1px solid color-mix(in srgb, var(--warning,#f5a623) 35%, transparent);">
-    <strong>Categorías no encontradas (sus filas se omitirán):</strong> {{ implode(', ', $preview['unknown_categories']) }}.
-    Créalas en el torneo antes de importar.
+@if(!empty($preview['new_categories']))
+<div class="alert py-2 px-3 mb-3" style="font-size:13px;border-radius:var(--radius);background:color-mix(in srgb, var(--accent) 10%, var(--surface));border:1px solid color-mix(in srgb, var(--accent) 30%, transparent);">
+    <strong>Categorías nuevas (se crearán como “Round-robin por equipos”):</strong> {{ implode(', ', $preview['new_categories']) }}.
+    Después define P (parejas por equipo) y M (partidos por pareja) en cada una antes de generar el rol.
 </div>
 @endif
 

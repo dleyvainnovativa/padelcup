@@ -65,12 +65,15 @@ class TournamentTeamImportController extends Controller
         session()->forget('trr_import_rows_' . $tournament->id);
 
         $parts = [];
-        if ($res['teams_created'] > 0)   $parts[] = "{$res['teams_created']} equipos creados";
-        if ($res['players_added'] > 0)   $parts[] = "{$res['players_added']} jugadores en roster";
-        if ($res['leaders_set'] > 0)     $parts[] = "{$res['leaders_set']} líderes asignados";
-        if ($res['players_already'] > 0) $parts[] = "{$res['players_already']} ya estaban";
-        if ($res['skipped'] > 0)         $parts[] = "{$res['skipped']} filas omitidas (categoría no encontrada)";
+        if ($res['teams_created'] > 0)      $parts[] = "{$res['teams_created']} equipos creados";
+        if ($res['categories_created'] > 0) $parts[] = "{$res['categories_created']} categorías creadas";
+        if ($res['players_added'] > 0)      $parts[] = "{$res['players_added']} jugadores en roster";
+        if ($res['leaders_set'] > 0)        $parts[] = "{$res['leaders_set']} líderes asignados";
+        if ($res['players_already'] > 0)    $parts[] = "{$res['players_already']} ya estaban";
         $msg = 'Importación completa: ' . (empty($parts) ? 'sin cambios' : implode(', ', $parts)) . '.';
+        if ($res['categories_created'] > 0) {
+            $msg .= ' Configura P y M en las categorías nuevas antes de generar el rol.';
+        }
 
         return redirect()->route('tournament.teams.index', $tournament)->with('status', $msg);
     }

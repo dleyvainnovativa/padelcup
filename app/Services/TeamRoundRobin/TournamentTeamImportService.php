@@ -112,17 +112,16 @@ class TournamentTeamImportService
             ->keyBy(fn ($t) => Player::normalize($t->name));
 
         $teams = [];
-        $unknownCats = [];
-        $totals = ['teams' => 0, 'new_teams' => 0, 'players' => 0, 'to_add' => 0, 'already' => 0, 'leaders' => 0, 'skipped' => 0];
+        $newCats = [];  // catKey => display name (categories the import will create)
+        $totals = ['teams' => 0, 'new_teams' => 0, 'players' => 0, 'to_add' => 0, 'already' => 0, 'leaders' => 0, 'new_categories' => 0];
 
         foreach ($rows as $row) {
             $catKey = Category::normalizeKey($row['category']);
-            if (! $cats->has($catKey)) {
-                $unknownCats[$row['category']] = true;
-                $totals['skipped']++;
-                continue;
+            $category = $cats->get($catKey);              // null → will be created
+            if (! $category && ! isset($newCats[$catKey])) {
+                $newCats[$catKey] = $row['category'];
             }
-            $category = $cats->get($catKey);
+            $catName = $category->name ?? $row['category'];
 
             $tKey = Player::normalize($row['team']);
             $existing = $existingTeams->get($tKey);
@@ -146,16 +145,17 @@ class TournamentTeamImportService
             }
 
             $pNorm = Player::normalize($row['name']);
-            $dedupeKey = $category->id . ':' . $pNorm;
+            $dedupeKey = $catKey . ':' . $pNorm;
             if (isset($teams[$tKey]['seen'][$dedupeKey])) {
                 continue; // duplicate row within file
             }
             $teams[$tKey]['seen'][$dedupeKey] = true;
 
             $player = Player::where('normalized_name', $pNorm)->first();
-            $onRoster = isset($teams[$tKey]['roster'][$category->id][$player->id ?? -1]);
+            // A new category has no roster yet, so a player can't already be on it.
+            $onRoster = $category && isset($teams[$tKey]['roster'][$category->id][$player->id ?? -1]);
             $status = $onRoster ? 'en_roster' : ($player ? 'existente' : 'nuevo');
-            $teams[$tKey]['categories'][$category->name][] = ['name' => $row['name'], 'status' => $status, 'leader' => $row['leader']];
+            $teams[$tKey]['categories'][$catName][] = ['name' => $row['name'], 'status' => $status, 'leader' => $row['leader']];
 
             if ($onRoster) $totals['already']++; else $totals['to_add']++;
             $totals['players']++;
@@ -166,29 +166,39 @@ class TournamentTeamImportService
             }
         }
 
+        $totals['new_categories'] = count($newCats);
+
         $out = [];
         foreach ($teams as $t) {
             unset($t['roster'], $t['seen']);
             $out[] = $t;
         }
 
-        return ['teams' => $out, 'unknown_categories' => array_keys($unknownCats), 'totals' => $totals];
+        return ['teams' => $out, 'new_categories' => array_values($newCats), 'totals' => $totals];
     }
 
-    /** @return array{teams_created:int, players_added:int, players_already:int, leaders_set:int, skipped:int, rows:int} */
+    /** @return array{teams_created:int, categories_created:int, players_added:int, players_already:int, leaders_set:int, rows:int} */
     public function commit(Tournament $tournament, array $rows): array
     {
         $cats = $this->categoryIndex($tournament);
         $existingTeams = $tournament->teams()->get()->keyBy(fn ($t) => Player::normalize($t->name));
 
-        $r = ['teams_created' => 0, 'players_added' => 0, 'players_already' => 0, 'leaders_set' => 0, 'skipped' => 0, 'rows' => 0];
+        $r = ['teams_created' => 0, 'categories_created' => 0, 'players_added' => 0, 'players_already' => 0, 'leaders_set' => 0, 'rows' => 0];
         $resolved = [];      // tKey => TournamentTeam
         $leaderSet = [];     // tKey => bool (leader already designated this run)
 
         foreach ($rows as $row) {
             $catKey = Category::normalizeKey($row['category']);
-            if (! $cats->has($catKey)) { $r['skipped']++; continue; }
             $category = $cats->get($catKey);
+            if (! $category) {
+                // Create the category as team round-robin; the manager sets P/M after.
+                $category = $tournament->categories()->create([
+                    'name'   => $row['category'],
+                    'format' => \App\Enums\CategoryFormat::TeamRoundRobin->value,
+                ]);
+                $cats->put($catKey, $category);
+                $r['categories_created']++;
+            }
 
             $tKey = Player::normalize($row['team']);
             if (! isset($resolved[$tKey])) {

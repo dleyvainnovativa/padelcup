@@ -25,9 +25,10 @@ Luis Soto,Veracruz,1ra Fuerza,,,
 María Ruiz,Xalapa,2da Fuerza,maria@mail.com,,sí</pre>
     <p style="font-size:12px;color:var(--text-faint);margin-top:8px;">
         <strong>jugador</strong>, <strong>equipo</strong> y <strong>categoría</strong> son obligatorios.
-        La categoría debe existir ya en el torneo (créalas con su P/M antes de importar) — las filas con
-        categorías desconocidas se omiten. Marca <strong>líder</strong> con “sí” en una fila por equipo;
-        ese jugador queda como líder (recibe el enlace de acceso). Los jugadores se reutilizan por nombre.
+        Los equipos y las categorías que no existan <strong>se crean automáticamente</strong> (las categorías
+        como “Round-robin por equipos”; luego defines P y M en cada una). Marca <strong>líder</strong> con “sí”
+        en una fila por equipo; ese jugador queda como líder (recibe el enlace de acceso). Los jugadores se
+        reutilizan por nombre.
     </p>
 
     <form method="POST" action="{{ route('tournament.teams.import.preview', $tournament) }}" enctype="multipart/form-data" class="mt-3">
