@@ -35,6 +35,7 @@ class GameMatch extends Model
         'result_type',
         'sets',
         'winner_pair_id',
+        'team_points',
         'incident_note',
         'proposed_by',
         'confirmed_by',

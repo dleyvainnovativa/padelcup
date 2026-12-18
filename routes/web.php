@@ -73,6 +73,13 @@ Route::middleware(['auth'])->group(function () {
         Route::post('equipos/{team}/enlace', [\App\Http\Controllers\Dashboard\TournamentTeamController::class, 'regenerateLink'])->name('tournament.teams.link');
         Route::delete('equipos/{team}', [\App\Http\Controllers\Dashboard\TournamentTeamController::class, 'destroy'])->name('tournament.teams.destroy');
 
+        // Point windows + team leaderboard (Phase 5).
+        Route::get('puntos', [\App\Http\Controllers\Dashboard\TournamentPointWindowController::class, 'index'])->name('tournament.points.index');
+        Route::post('puntos', [\App\Http\Controllers\Dashboard\TournamentPointWindowController::class, 'store'])->name('tournament.points.store');
+        Route::delete('puntos/{window}', [\App\Http\Controllers\Dashboard\TournamentPointWindowController::class, 'destroy'])->name('tournament.points.destroy');
+        Route::get('posiciones-equipos', [\App\Http\Controllers\Dashboard\TeamLeaderboardController::class, 'show'])->name('tournament.leaderboard');
+        Route::get('posiciones-equipos/pdf', [\App\Http\Controllers\Dashboard\TeamLeaderboardController::class, 'pdf'])->name('tournament.leaderboard.pdf');
+
         // Special import (Phase 3): players + teams + categories + leader flag.
         Route::get('equipos-importar', [\App\Http\Controllers\Dashboard\TournamentTeamImportController::class, 'form'])->name('tournament.teams.import.form');
         Route::post('equipos-importar', [\App\Http\Controllers\Dashboard\TournamentTeamImportController::class, 'preview'])->name('tournament.teams.import.preview');
@@ -420,6 +427,7 @@ Route::post('/equipo-torneo/parejas', [\App\Http\Controllers\TeamRoundRobin\Lead
 Route::delete('/equipo-torneo/parejas/{pair}', [\App\Http\Controllers\TeamRoundRobin\LeaderPortalController::class, 'removePair'])->name('tournament.team.pairs.remove');
 Route::post('/equipo-torneo/salir', [\App\Http\Controllers\TeamRoundRobin\LeaderPortalController::class, 'exit'])->name('tournament.team.exit');
 
+Route::get('/t/{tournament}/posiciones-equipos', [\App\Http\Controllers\TeamRoundRobin\PublicLeaderboardController::class, 'show'])->name('public.teamrr.leaderboard');
 Route::get('/t/{tournament}', [\App\Http\Controllers\PublicTournamentController::class, 'show'])->name('public.tournament');
 Route::get('/t/{tournament}/quiniela', [\App\Http\Controllers\Public\PredictionController::class, 'leaderboard'])->name('public.predictions.leaderboard');
 Route::get('/t/{tournament}/calendario', [\App\Http\Controllers\PublicTournamentController::class, 'schedule'])->name('public.schedule');

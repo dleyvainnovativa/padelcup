@@ -163,6 +163,11 @@ class ResultService
                 $this->brackets->advanceWinner($match->fresh());
             }
 
+            // Team round-robin: freeze the time-window points for the leaderboard.
+            if ($match->group_id === null && $match->category->isTeamRoundRobin()) {
+                (new \App\Services\TeamRoundRobin\PointWindowService())->freezeForMatch($match->fresh());
+            }
+
             // Mexicano (or any group match with feeders): fill round-2 slots.
             $this->resolveFeeders($match->fresh());
 
@@ -210,6 +215,10 @@ class ResultService
 
             if ($match->group_id === null && ! $match->category->isTeamRoundRobin()) {
                 $this->brackets->advanceWinner($match->fresh());
+            }
+
+            if ($match->group_id === null && $match->category->isTeamRoundRobin()) {
+                (new \App\Services\TeamRoundRobin\PointWindowService())->freezeForMatch($match->fresh());
             }
 
             return $match->fresh();
@@ -274,6 +283,7 @@ class ResultService
                 'confirmed_by' => null,
                 'confirmed_at' => null,
                 'incident_note' => null,
+                'team_points' => null, // un-freeze team-RR points (re-frozen on next confirm)
             ]);
 
             $this->audit($match, $by, 'cleared', $before);

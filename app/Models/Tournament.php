@@ -115,6 +115,11 @@ class Tournament extends Model
         return $this->hasMany(\App\Models\TournamentTeam::class);
     }
 
+    public function pointWindows()
+    {
+        return $this->hasMany(\App\Models\TournamentPointWindow::class);
+    }
+
     public function categories()
     {
         return $this->hasMany(Category::class);

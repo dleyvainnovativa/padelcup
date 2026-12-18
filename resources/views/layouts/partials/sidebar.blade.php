@@ -87,6 +87,12 @@ $inLeague = $isStaff && $ctxLeague instanceof \App\Models\League;
     <a href="{{ $to('tournament.teams.index', $ctxTournament) }}" class="nav-item {{ $isActive('tournament.teams.*') }}">
         <i class="fa-solid fa-people-group"></i> Equipos
     </a>
+    <a href="{{ $to('tournament.points.index', $ctxTournament) }}" class="nav-item {{ $isActive('tournament.points.*') }}">
+        <i class="fa-solid fa-clock"></i> Puntos por horario
+    </a>
+    <a href="{{ $to('tournament.leaderboard', $ctxTournament) }}" class="nav-item {{ $isActive('tournament.leaderboard') }}">
+        <i class="fa-solid fa-ranking-star"></i> Posiciones
+    </a>
     @endif
 
     <div class="nav-label">Operación</div>
