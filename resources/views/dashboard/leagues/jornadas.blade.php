@@ -18,12 +18,20 @@
 
 @include('dashboard.partials.flash')
 
+@if($league->jornadas->isEmpty())
+{{-- Empty state --}}
+<div class="tc-card mb-3"><div class="tc-card__body text-center" style="padding:2.5rem 1rem;">
+    <div style="font-size:2rem;color:var(--accent);" class="mb-2"><i class="fa-solid fa-calendar-days"></i></div>
+    <h2 class="h5 mb-1">Aún no hay jornadas</h2>
+    <div class="page-sub" style="max-width:480px;margin:0 auto;">
+        Una jornada es un rango de fechas. Al crearla queda <strong>abierta</strong> para que los líderes
+        registren disponibilidad y armen parejas; luego la cierras y la calendarizas. Crea la primera abajo.
+    </div>
+</div></div>
+@else
 <div class="tc-card mb-3"><div class="tc-card__body">
-    @if($league->jornadas->isEmpty())
-    <div style="color:var(--text-muted);" class="mb-3">Aún no hay jornadas. Crea la primera abajo.</div>
-    @else
-    <table class="table align-middle mb-3">
-        <thead><tr><th>Jornada</th><th>Fechas</th><th>Límite</th><th class="text-center">Estado</th><th class="text-end"></th></tr></thead>
+    <table class="table align-middle mb-0">
+        <thead><tr><th>Jornada</th><th>Fechas</th><th>Límite</th><th class="text-center">Estado</th><th class="text-end">Acciones</th></tr></thead>
         <tbody>
             @foreach($league->jornadas as $j)
             <tr>
@@ -35,16 +43,37 @@
                     <span class="badge bg-{{ $badge }}-subtle text-{{ $badge }}">{{ $j->statusLabel() }}</span>
                 </td>
                 <td class="text-end">
-                    <a href="{{ route('leagues.jornadas.show', [$league, $j]) }}" class="btn btn-soft btn-sm">
-                        Abrir <i class="fa-solid fa-arrow-right ms-1"></i>
-                    </a>
+                    <div class="d-inline-flex gap-2">
+                        @if($j->status === \App\Models\Jornada::ABIERTA)
+                        <form method="POST" action="{{ route('leagues.jornadas.status', [$league, $j]) }}" class="d-inline"
+                              onsubmit="return confirm('¿Cerrar la jornada? Los líderes ya no podrán editar.');">
+                            @csrf
+                            <input type="hidden" name="status" value="{{ \App\Models\Jornada::CERRADA }}">
+                            <button class="btn btn-soft btn-sm" title="Cerrar envíos"><i class="fa-solid fa-lock me-1"></i> Cerrar</button>
+                        </form>
+                        @elseif($j->status === \App\Models\Jornada::CERRADA)
+                        <form method="POST" action="{{ route('leagues.jornadas.status', [$league, $j]) }}" class="d-inline"
+                              onsubmit="return confirm('¿Reabrir la jornada para edición de los líderes?');">
+                            @csrf
+                            <input type="hidden" name="status" value="{{ \App\Models\Jornada::ABIERTA }}">
+                            <button class="btn btn-soft btn-sm" title="Reabrir envíos"><i class="fa-solid fa-lock-open me-1"></i> Reabrir</button>
+                        </form>
+                        @endif
+                        <a href="{{ route('leagues.jornadas.show', [$league, $j]) }}" class="btn btn-soft btn-sm">
+                            Abrir <i class="fa-solid fa-arrow-right ms-1"></i>
+                        </a>
+                    </div>
                 </td>
             </tr>
             @endforeach
         </tbody>
     </table>
-    @endif
+</div></div>
+@endif
 
+{{-- Add a jornada --}}
+<div class="tc-card"><div class="tc-card__body">
+    <h2 class="h6 mb-3">Crear jornada</h2>
     <form method="POST" action="{{ route('leagues.jornadas.store', $league) }}" class="row g-2 align-items-end">
         @csrf
         <div class="col-md-3">

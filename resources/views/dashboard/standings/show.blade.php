@@ -5,7 +5,7 @@
 @section('content')
 <x-breadcrumb :items="[
         ['label' => 'Ligas', 'url' => route('leagues.index')],
-        ['label' => $league->name, 'url' => route('leagues.edit', $league)],
+        ['label' => $league->name, 'url' => route('leagues.show', $league)],
         ['label' => 'Posiciones'],
     ]" />
 
