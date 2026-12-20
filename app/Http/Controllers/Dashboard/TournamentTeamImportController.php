@@ -61,17 +61,21 @@ class TournamentTeamImportController extends Controller
                 ->withErrors(['file' => 'La sesión de importación expiró. Vuelve a subir el archivo.']);
         }
 
-        $res = $this->import->commit($tournament, $rows);
+        $pmMap = (array) $request->input('pm', []);
+        $res = $this->import->commit($tournament, $rows, $pmMap);
         session()->forget('trr_import_rows_' . $tournament->id);
 
         $parts = [];
-        if ($res['teams_created'] > 0)      $parts[] = "{$res['teams_created']} equipos creados";
-        if ($res['categories_created'] > 0) $parts[] = "{$res['categories_created']} categorías creadas";
-        if ($res['players_added'] > 0)      $parts[] = "{$res['players_added']} jugadores en roster";
-        if ($res['leaders_set'] > 0)        $parts[] = "{$res['leaders_set']} líderes asignados";
-        if ($res['players_already'] > 0)    $parts[] = "{$res['players_already']} ya estaban";
+        if ($res['teams_created'] > 0)         $parts[] = "{$res['teams_created']} equipos creados";
+        if ($res['categories_created'] > 0)    $parts[] = "{$res['categories_created']} categorías creadas";
+        if ($res['categories_configured'] > 0) $parts[] = "{$res['categories_configured']} categorías con P/M";
+        if ($res['players_added'] > 0)         $parts[] = "{$res['players_added']} jugadores en roster";
+        if ($res['leaders_set'] > 0)           $parts[] = "{$res['leaders_set']} líderes asignados";
+        if ($res['players_already'] > 0)       $parts[] = "{$res['players_already']} ya estaban";
         $msg = 'Importación completa: ' . (empty($parts) ? 'sin cambios' : implode(', ', $parts)) . '.';
-        if ($res['categories_created'] > 0) {
+        if ($res['categories_invalid'] > 0) {
+            $msg .= " {$res['categories_invalid']} categoría(s) con P/M inválido quedaron sin configurar; ajústalas en la categoría.";
+        } elseif ($res['categories_created'] > 0 && $res['categories_configured'] === 0) {
             $msg .= ' Configura P y M en las categorías nuevas antes de generar el rol.';
         }
 

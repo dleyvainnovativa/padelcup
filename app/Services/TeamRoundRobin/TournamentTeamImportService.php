@@ -104,7 +104,7 @@ class TournamentTeamImportService
         return $tournament->categories()->get()->keyBy(fn ($c) => Category::normalizeKey($c->name));
     }
 
-    /** @return array{teams: array, unknown_categories: string[], totals: array} */
+    /** @return array{teams: array, new_categories: string[], categories: array, totals: array} */
     public function preview(Tournament $tournament, array $rows): array
     {
         $cats = $this->categoryIndex($tournament);
@@ -114,6 +114,10 @@ class TournamentTeamImportService
         $teams = [];
         $newCats = [];  // catKey => display name (categories the import will create)
         $totals = ['teams' => 0, 'new_teams' => 0, 'players' => 0, 'to_add' => 0, 'already' => 0, 'leaders' => 0, 'new_categories' => 0];
+
+        // Per-category meta for the "Categorías" tab: participating teams (T) and
+        // the smallest per-team player count (to warn when P would need ≥2P players).
+        $catMeta = $this->categoryMeta($rows);
 
         foreach ($rows as $row) {
             $catKey = Category::normalizeKey($row['category']);
@@ -174,16 +178,87 @@ class TournamentTeamImportService
             $out[] = $t;
         }
 
-        return ['teams' => $out, 'new_categories' => array_values($newCats), 'totals' => $totals];
+        // Build the per-category rows (with current P/M for existing categories).
+        $categories = [];
+        foreach ($catMeta as $key => $meta) {
+            $existing = $cats->get($key);
+            $categories[] = [
+                'key'         => $key,
+                'name'        => $meta['name'],
+                'exists'      => (bool) $existing,
+                'T'           => $meta['T'],
+                'min_players' => $meta['min_players'],
+                'P'           => $existing?->trr_pairs_per_team,
+                'M'           => $existing?->trr_matches_per_pair,
+            ];
+        }
+        usort($categories, fn ($a, $b) => strcmp($a['name'], $b['name']));
+
+        return [
+            'teams' => $out,
+            'new_categories' => array_values($newCats),
+            'categories' => $categories,
+            'totals' => $totals,
+        ];
     }
 
-    /** @return array{teams_created:int, categories_created:int, players_added:int, players_already:int, leaders_set:int, rows:int} */
-    public function commit(Tournament $tournament, array $rows): array
+    /**
+     * Per-category meta from parsed rows: display name, T (distinct participating
+     * teams), and the smallest per-team distinct-player count.
+     * @return array<string, array{name:string, T:int, min_players:int}>
+     */
+    private function categoryMeta(array $rows): array
+    {
+        $acc = []; // catKey => ['name'=>, 'players'=>[teamKey=>[pNorm=>true]]]
+        foreach ($rows as $row) {
+            $ck = Category::normalizeKey($row['category']);
+            $tk = Player::normalize($row['team']);
+            $pn = Player::normalize($row['name']);
+            if (! isset($acc[$ck])) {
+                $acc[$ck] = ['name' => $row['category'], 'players' => []];
+            }
+            $acc[$ck]['players'][$tk][$pn] = true;
+        }
+
+        $out = [];
+        foreach ($acc as $ck => $meta) {
+            $min = null;
+            foreach ($meta['players'] as $set) {
+                $c = count($set);
+                $min = $min === null ? $c : min($min, $c);
+            }
+            $out[$ck] = [
+                'name' => $meta['name'],
+                'T' => count($meta['players']),
+                'min_players' => $min ?? 0,
+            ];
+        }
+        return $out;
+    }
+
+    /** catKey => number of distinct participating teams (T), from parsed rows. */
+    private function categoryTeamCounts(array $rows): array
+    {
+        $acc = [];
+        foreach ($rows as $row) {
+            $acc[Category::normalizeKey($row['category'])][Player::normalize($row['team'])] = true;
+        }
+        return array_map('count', $acc);
+    }
+
+    /**
+     * @param array<string, array{pairs?:mixed, matches?:mixed}> $pmMap  P/M per category_key (from the preview form).
+     * @return array{teams_created:int, categories_created:int, categories_configured:int, categories_invalid:int, players_added:int, players_already:int, leaders_set:int, rows:int}
+     */
+    public function commit(Tournament $tournament, array $rows, array $pmMap = []): array
     {
         $cats = $this->categoryIndex($tournament);
         $existingTeams = $tournament->teams()->get()->keyBy(fn ($t) => Player::normalize($t->name));
+        $teamCounts = $this->categoryTeamCounts($rows);           // catKey => T
+        $planner = new TeamRoundRobinPlanner();
+        $pmDone = [];                                             // catKey => true (applied once)
 
-        $r = ['teams_created' => 0, 'categories_created' => 0, 'players_added' => 0, 'players_already' => 0, 'leaders_set' => 0, 'rows' => 0];
+        $r = ['teams_created' => 0, 'categories_created' => 0, 'categories_configured' => 0, 'categories_invalid' => 0, 'players_added' => 0, 'players_already' => 0, 'leaders_set' => 0, 'rows' => 0];
         $resolved = [];      // tKey => TournamentTeam
         $leaderSet = [];     // tKey => bool (leader already designated this run)
 
@@ -198,6 +273,22 @@ class TournamentTeamImportService
                 ]);
                 $cats->put($catKey, $category);
                 $r['categories_created']++;
+            }
+
+            // Apply P/M from the preview form (once per category), validated by the planner.
+            if (! isset($pmDone[$catKey]) && isset($pmMap[$catKey])) {
+                $pmDone[$catKey] = true;
+                $P = (int) ($pmMap[$catKey]['pairs'] ?? 0);
+                $M = (int) ($pmMap[$catKey]['matches'] ?? 0);
+                if ($P >= 1 && $M >= 1) {
+                    $T = $teamCounts[$catKey] ?? 0;
+                    if ($T >= 2 && $planner->validate($T, $P, $M)['valid']) {
+                        $category->update(['trr_pairs_per_team' => $P, 'trr_matches_per_pair' => $M]);
+                        $r['categories_configured']++;
+                    } else {
+                        $r['categories_invalid']++;   // left unconfigured; manager fixes in the category
+                    }
+                }
             }
 
             $tKey = Player::normalize($row['team']);

@@ -2,8 +2,95 @@
 
 @section('title', 'Portal del líder · ' . $team->name)
 
+@push('head')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js@10.2.0/public/assets/styles/choices.min.css">
+<script src="https://cdn.jsdelivr.net/npm/choices.js@10.2.0/public/assets/scripts/choices.min.js"></script>
+<style>
+    /* Let the dropdown escape the card instead of being clipped. */
+    .trr-leader .tc-card, .trr-leader .tc-card__body { overflow: visible; }
+    .trr-leader .choices { margin-bottom: 0; }
+    .trr-leader .choices.is-open, .trr-leader .choices.is-open .choices__list--dropdown { z-index: 80; }
+    /* Theme via app tokens so light + dark both look right. */
+    .trr-leader .choices__inner {
+        background: var(--surface); border: 1px solid var(--border); color: var(--text);
+        min-height: 38px; padding: 4px 8px; font-size: 14px; border-radius: var(--radius, 8px);
+    }
+    .trr-leader .choices__list--single .choices__item,
+    .trr-leader .choices__list--dropdown .choices__item { color: var(--text); }
+    .trr-leader .choices__list--dropdown {
+        background: var(--surface); border: 1px solid var(--border);
+    }
+    .trr-leader .choices__list--dropdown .choices__item--selectable.is-highlighted,
+    .trr-leader .choices__list--dropdown .choices__item.is-highlighted {
+        background: var(--bg-subtle); color: var(--text);
+    }
+    /* Search box inside the dropdown — Choices ships it light with a grey bottom
+       border; retheme it so it blends in dark mode. */
+    .trr-leader .choices__list--dropdown .choices__input,
+    .trr-leader .choices__input {
+        background: var(--bg-subtle);
+        color: var(--text);
+        border: 0;
+        border-bottom: 1px solid var(--border);
+    }
+    .trr-leader .choices__list--dropdown .choices__input::placeholder { color: var(--text-muted); opacity: 1; }
+    .trr-leader .choices__placeholder { color: var(--text-muted); opacity: 1; }
+    .trr-leader .choices[data-type*="select-one"]::after { border-color: var(--text-muted) transparent transparent transparent; }
+    .trr-leader .choices[data-type*="select-one"].is-open::after { border-color: transparent transparent var(--text-muted); }
+</style>
+<script>
+(function () {
+    function initForms() {
+        // Wait until the CDN script has executed (avoids the "one side loads" race).
+        if (typeof window.Choices === 'undefined') { setTimeout(initForms, 50); return; }
+
+        document.querySelectorAll('.trr-pair-form').forEach(function (form) {
+            if (form.dataset.trrInit) return;                 // guard against double-init
+            var selects = form.querySelectorAll('select.trr-select');
+            if (selects.length !== 2) return;
+            form.dataset.trrInit = '1';
+
+            // Full player pool (both selects start identical).
+            var pool = Array.prototype.slice.call(selects[0].options)
+                .filter(function (o) { return o.value !== ''; })
+                .map(function (o) { return { value: o.value, label: o.textContent }; });
+
+            var insts = [];
+            Array.prototype.forEach.call(selects, function (sel) {
+                insts.push(new Choices(sel, {
+                    searchEnabled: true, shouldSort: false, itemSelectText: '', allowHTML: false,
+                    searchPlaceholderValue: 'Buscar jugador…', noResultsText: 'Sin coincidencias',
+                }));
+            });
+
+            var busy = false;
+            function setPool(inst, keep, exclude) {
+                var list = [{ value: '', label: '—' }];
+                pool.forEach(function (o) {
+                    if (o.value === exclude) return;          // hide the partner's current pick
+                    list.push({ value: o.value, label: o.label });
+                });
+                inst.setChoices(list, 'value', 'label', true);
+                if (keep) { try { inst.setChoiceByValue(keep); } catch (e) {} }
+            }
+            function rebuild() {
+                if (busy) return; busy = true;
+                var v0 = selects[0].value, v1 = selects[1].value;
+                setPool(insts[0], v0, v1);
+                setPool(insts[1], v1, v0);
+                busy = false;
+            }
+            selects[0].addEventListener('change', rebuild);
+            selects[1].addEventListener('change', rebuild);
+        });
+    }
+    document.addEventListener('DOMContentLoaded', initForms);
+})();
+</script>
+@endpush
+
 @section('content')
-<div class="pp">
+<div class="pp trr-leader">
     <div class="pp-head">
         <div class="pp-head__inner">
             <div class="pp-circuit__eyebrow">
@@ -61,19 +148,19 @@
                     @endforelse
 
                     @if($canAdd && $available->count() >= 2)
-                    <form method="POST" action="{{ route('tournament.team.pairs.add') }}" class="row g-2 align-items-end mt-2">
+                    <form method="POST" action="{{ route('tournament.team.pairs.add') }}" class="row g-2 align-items-end mt-2 trr-pair-form">
                         @csrf
                         <input type="hidden" name="category_id" value="{{ $category->id }}">
                         <div class="col-5">
                             <label class="form-label" style="font-size:12px;">Jugador 1</label>
-                            <select name="player1_id" class="form-select form-select-sm" required>
+                            <select name="player1_id" class="form-select form-select-sm trr-select" required>
                                 <option value="">—</option>
                                 @foreach($available as $pl)<option value="{{ $pl->id }}">{{ $pl->name }}</option>@endforeach
                             </select>
                         </div>
                         <div class="col-5">
                             <label class="form-label" style="font-size:12px;">Jugador 2</label>
-                            <select name="player2_id" class="form-select form-select-sm" required>
+                            <select name="player2_id" class="form-select form-select-sm trr-select" required>
                                 <option value="">—</option>
                                 @foreach($available as $pl)<option value="{{ $pl->id }}">{{ $pl->name }}</option>@endforeach
                             </select>
