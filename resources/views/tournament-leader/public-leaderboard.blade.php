@@ -5,7 +5,9 @@
 @section('content')
 <div class="pp">
     <div class="pp-head"><div class="pp-head__inner">
-        <div class="pp-circuit__eyebrow">{{ $tournament->name }}</div>
+        <a href="{{ route('public.tournament', $tournament) }}" class="pp-circuit__eyebrow" style="text-decoration:none;display:inline-block;">
+            <i class="fa-solid fa-chevron-left" style="font-size:.8em;"></i> {{ $tournament->name }}
+        </a>
         <h1>Posiciones por equipos</h1>
         <p>Puntos por partido ganado según la ventana horaria.</p>
     </div></div>

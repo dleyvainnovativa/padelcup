@@ -714,9 +714,19 @@ class PublicTournamentController extends Controller
     {
         $this->ensurePublic($tournament);
 
-        $max     = max(1, min(20, (int) $request->query('max', 6)));
         $rotate  = max(4, min(120, (int) $request->query('rotate', 12)));
         $refresh = max(10, min(300, (int) $request->query('refresh', 30)));
+
+        // Leaderboard mode (team events): a TV board of the standings.
+        if ($request->query('view') === 'leaderboard' && $tournament->team_mode) {
+            $board = app(\App\Services\TeamRoundRobin\TeamLeaderboardService::class);
+            $overall = $board->forTournament($tournament);
+            $categories = $board->categories($tournament)
+                ->map(fn ($c) => ['category' => $c, 'rows' => $board->forCategory($c)]);
+            return view('public.display-leaderboard', compact('tournament', 'overall', 'categories', 'rotate', 'refresh'));
+        }
+
+        $max     = max(1, min(20, (int) $request->query('max', 6)));
         $venues  = $tournament->venues()->orderBy('name')->get(['id', 'name']);
 
         return view('public.display', compact('tournament', 'max', 'rotate', 'refresh', 'venues'));

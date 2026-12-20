@@ -17,12 +17,20 @@
 </div>
 
 <div class="tc-card" x-data="{
+        kind: 'llegadas',
         venues: [],
         day: '',
         max: 6, rotate: 12, refresh: 30, ahead: 180, back: 45,
         base: @js($displayBase),
         get url() {
             const p = new URLSearchParams();
+            if (this.kind === 'posiciones') {
+                p.set('view', 'leaderboard');
+                if (+this.rotate !== 12) p.set('rotate', this.rotate);
+                if (+this.refresh !== 30) p.set('refresh', this.refresh);
+                const q = p.toString();
+                return this.base + (q ? ('?' + q) : '');
+            }
             if (this.day) p.set('day', this.day);
             if (this.venues.length) p.set('venues', this.venues.join(','));
             if (+this.max !== 6) p.set('max', this.max);
@@ -36,8 +44,18 @@
         copy() { navigator.clipboard?.writeText(this.url); }
      }">
     <div class="tc-card__body dc">
-        @if($venues->count())
+        @if($tournament->team_mode)
         <div class="dc__field">
+            <label class="dc__label">Tipo de pantalla</label>
+            <select x-model="kind" class="pub-select">
+                <option value="llegadas">Llegadas (en juego + próximos)</option>
+                <option value="posiciones">Posiciones por equipos</option>
+            </select>
+            <div class="dc__hint">“Posiciones” muestra la tabla general y por categoría, rotando entre ellas.</div>
+        </div>
+        @endif
+        @if($venues->count())
+        <div class="dc__field" x-show="kind==='llegadas'">
             <label class="dc__label">Sedes</label>
             <div class="dc__hint">Sin seleccionar = todas las sedes.</div>
             <div class="dc__venues">
@@ -51,7 +69,7 @@
         </div>
         @endif
 
-        <div class="dc__field">
+        <div class="dc__field" x-show="kind==='llegadas'">
             <label class="dc__label">Día</label>
             <select x-model="day" class="pub-select">
                 <option value="">En vivo (en juego + próximos)</option>
@@ -63,7 +81,7 @@
         </div>
 
         <div class="dc__grid">
-            <div class="dc__field">
+            <div class="dc__field" x-show="kind==='llegadas'">
                 <label class="dc__label">Máx. partidos por página</label>
                 <input type="number" min="1" max="20" x-model.number="max" class="pub-select">
                 <div class="dc__hint">6 es cómodo para una TV.</div>
@@ -76,11 +94,11 @@
                 <label class="dc__label">Actualizar datos (seg)</label>
                 <input type="number" min="10" max="300" x-model.number="refresh" class="pub-select">
             </div>
-            <div class="dc__field">
+            <div class="dc__field" x-show="kind==='llegadas'">
                 <label class="dc__label">Mostrar próximos hasta (min)</label>
                 <input type="number" min="15" max="720" x-model.number="ahead" class="pub-select">
             </div>
-            <div class="dc__field">
+            <div class="dc__field" x-show="kind==='llegadas'">
                 <label class="dc__label">Mantener terminados (min)</label>
                 <input type="number" min="0" max="360" x-model.number="back" class="pub-select">
             </div>
