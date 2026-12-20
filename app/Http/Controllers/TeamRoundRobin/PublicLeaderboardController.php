@@ -17,7 +17,8 @@ class PublicLeaderboardController extends Controller
         $overall = $this->board->forTournament($tournament);
         $categories = $this->board->categories($tournament)
             ->map(fn ($c) => ['category' => $c, 'rows' => $this->board->forCategory($c)]);
+        $ads = \App\Models\Ad::forTournament($tournament);
 
-        return view('tournament-leader.public-leaderboard', compact('tournament', 'overall', 'categories'));
+        return view('tournament-leader.public-leaderboard', compact('tournament', 'overall', 'categories', 'ads'));
     }
 }

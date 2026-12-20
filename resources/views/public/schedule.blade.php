@@ -201,7 +201,10 @@
                     @if($courtLabel)<span class="pub-match__court"><i class="fa-solid fa-location-dot"></i> {{ $courtLabel }}</span>@endif
                 </div>
                 <div class="pub-match__body">
-                    <div class="pub-match__ctx">{{ $m->contextLabel() }}</div>
+                    <div class="pub-match__ctx">{{ $m->contextLabel() }}@if($m->category?->isTeamRoundRobin())
+                        @php $trrPlayed = $m->state->value === 'confirmed'; $trrPts = $trrPlayed ? $m->team_points : app(\App\Services\TeamRoundRobin\PointWindowService::class)->pointsFor($tournament, $m->starts_at); @endphp
+                        @if($trrPts !== null)<span title="Puntos de este partido" style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);font-size:11px;font-weight:700;">{{ $trrPts }} pt{{ $trrPts == 1 ? '' : 's' }}</span>@endif
+                    @endif</div>
                     <div class="pub-match__pairs">
                         <span class="{{ $m->winner_pair_id === $m->pair_a_id && $m->pair_a_id ? 'is-win' : '' }}">
                             {!! $aLink ?? $m->sideLabel('a') !!}

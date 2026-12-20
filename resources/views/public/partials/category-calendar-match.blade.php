@@ -44,6 +44,10 @@ $shareData = [
     <div class="pub-match__body">
         <div class="pub-match__ctx">
             {{ $m->contextLabel() }}
+            @if($category->isTeamRoundRobin())
+                @php $trrPts = $played ? $m->team_points : app(\App\Services\TeamRoundRobin\PointWindowService::class)->pointsFor($tournament, $m->starts_at); @endphp
+                @if($trrPts !== null)<span title="Puntos de este partido" style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);font-size:11px;font-weight:700;">{{ $trrPts }} pt{{ $trrPts == 1 ? '' : 's' }}</span>@endif
+            @endif
             @php
             // This partial passes a FLAT [label => name] map as $ghostQualifiers
             // (used by ghostFor). isProjected expects [category_id => map], so wrap it.

@@ -26,7 +26,7 @@
     <div class="muted">Aún no hay resultados confirmados.</div>
     @else
     <table>
-        <thead><tr><th>#</th><th>Equipo</th><th class="c">PJ</th><th class="c">PG</th><th class="r">Puntos</th></tr></thead>
+        <thead><tr><th>#</th><th>Equipo</th><th class="c">PJ</th><th class="c">PG</th><th class="c">Sets</th><th class="c">Dif S</th><th class="c">Juegos</th><th class="c">Dif J</th><th class="r">Pts</th></tr></thead>
         <tbody>
             @foreach($overall as $i => $row)
             <tr>
@@ -34,6 +34,10 @@
                 <td>{{ $row['team']->name }}@if($row['team']->region) <span class="muted">· {{ $row['team']->region }}</span>@endif</td>
                 <td class="c">{{ $row['played'] }}</td>
                 <td class="c">{{ $row['wins'] }}</td>
+                <td class="c">{{ $row['sets_for'] }}-{{ $row['sets_against'] }}</td>
+                <td class="c">{{ ($row['sets_diff'] > 0 ? '+' : '') . $row['sets_diff'] }}</td>
+                <td class="c">{{ $row['games_for'] }}-{{ $row['games_against'] }}</td>
+                <td class="c">{{ ($row['games_diff'] > 0 ? '+' : '') . $row['games_diff'] }}</td>
                 <td class="r pts">{{ $row['points'] }}</td>
             </tr>
             @endforeach
@@ -47,7 +51,7 @@
     <div class="muted">Sin resultados confirmados.</div>
     @else
     <table>
-        <thead><tr><th>#</th><th>Equipo</th><th class="c">PJ</th><th class="c">PG</th><th class="r">Puntos</th></tr></thead>
+        <thead><tr><th>#</th><th>Equipo</th><th class="c">PJ</th><th class="c">PG</th><th class="c">Sets</th><th class="c">Dif S</th><th class="c">Juegos</th><th class="c">Dif J</th><th class="r">Pts</th></tr></thead>
         <tbody>
             @foreach($entry['rows'] as $i => $row)
             <tr>
@@ -55,6 +59,10 @@
                 <td>{{ $row['team']->name }}</td>
                 <td class="c">{{ $row['played'] }}</td>
                 <td class="c">{{ $row['wins'] }}</td>
+                <td class="c">{{ $row['sets_for'] }}-{{ $row['sets_against'] }}</td>
+                <td class="c">{{ ($row['sets_diff'] > 0 ? '+' : '') . $row['sets_diff'] }}</td>
+                <td class="c">{{ $row['games_for'] }}-{{ $row['games_against'] }}</td>
+                <td class="c">{{ ($row['games_diff'] > 0 ? '+' : '') . $row['games_diff'] }}</td>
                 <td class="r pts">{{ $row['points'] }}</td>
             </tr>
             @endforeach

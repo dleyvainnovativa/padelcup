@@ -52,20 +52,22 @@ class TeamLeaderboardService
             ->where('state', MatchState::Confirmed->value)
             ->whereNotNull('winner_pair_id')
             ->with(['pairA:id,tournament_team_id', 'pairB:id,tournament_team_id'])
-            ->get();
+            ->get(['id', 'category_id', 'pair_a_id', 'pair_b_id', 'winner_pair_id', 'team_points', 'sets']);
     }
 
     /**
-     * Fold matches into per-team rows.
-     * @return array<int, array{team: \App\Models\TournamentTeam, points:int, wins:int, played:int}>
+     * Fold matches into per-team rows: points, wins, played, plus sets and games
+     * won/lost (and their diffs) read from each match's set scores.
+     * @return array<int, array{team: \App\Models\TournamentTeam, points:int, wins:int, played:int, sets_for:int, sets_against:int, sets_diff:int, games_for:int, games_against:int, games_diff:int}>
      */
     private function tally(Collection $matches, Collection $teamsById): array
     {
-        $rows = []; // teamId => [points, wins, played]
+        $rows = [];
 
         $touch = function (&$rows, $teamId) {
             if ($teamId && ! isset($rows[$teamId])) {
-                $rows[$teamId] = ['points' => 0, 'wins' => 0, 'played' => 0];
+                $rows[$teamId] = ['points' => 0, 'wins' => 0, 'played' => 0,
+                    'sets_for' => 0, 'sets_against' => 0, 'games_for' => 0, 'games_against' => 0];
             }
         };
 
@@ -76,6 +78,21 @@ class TeamLeaderboardService
             $touch($rows, $teamB);
             if ($teamA) $rows[$teamA]['played']++;
             if ($teamB) $rows[$teamB]['played']++;
+
+            // Sets + games from the recorded set scores: each set is [gamesA, gamesB].
+            foreach (($m->sets ?? []) as $set) {
+                $ga = (int) ($set[0] ?? 0);
+                $gb = (int) ($set[1] ?? 0);
+                if ($teamA) { $rows[$teamA]['games_for'] += $ga; $rows[$teamA]['games_against'] += $gb; }
+                if ($teamB) { $rows[$teamB]['games_for'] += $gb; $rows[$teamB]['games_against'] += $ga; }
+                if ($ga > $gb) {
+                    if ($teamA) $rows[$teamA]['sets_for']++;
+                    if ($teamB) $rows[$teamB]['sets_against']++;
+                } elseif ($gb > $ga) {
+                    if ($teamB) $rows[$teamB]['sets_for']++;
+                    if ($teamA) $rows[$teamA]['sets_against']++;
+                }
+            }
 
             $winnerTeam = $m->winner_pair_id === $m->pair_a_id ? $teamA
                         : ($m->winner_pair_id === $m->pair_b_id ? $teamB : null);
@@ -89,11 +106,16 @@ class TeamLeaderboardService
         foreach ($rows as $teamId => $r) {
             $team = $teamsById->get($teamId);
             if (! $team) continue; // team deleted
+            $r['sets_diff'] = $r['sets_for'] - $r['sets_against'];
+            $r['games_diff'] = $r['games_for'] - $r['games_against'];
             $out[] = ['team' => $team] + $r;
         }
 
+        // Ranking: points → set diff → game diff → wins → name.
         usort($out, fn ($a, $b) =>
             $b['points'] <=> $a['points']
+            ?: $b['sets_diff'] <=> $a['sets_diff']
+            ?: $b['games_diff'] <=> $a['games_diff']
             ?: $b['wins'] <=> $a['wins']
             ?: strcmp($a['team']->name, $b['team']->name)
         );

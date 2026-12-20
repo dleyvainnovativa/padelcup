@@ -58,6 +58,13 @@
                 <i class="fa-solid fa-users"></i> Jugadores
             </a>
         </div>
+        @if($tournament->team_mode)
+        <div class="col-auto">
+            <a href="{{ route('public.teamrr.leaderboard', $tournament) }}" class="pub-btn">
+                <i class="fa-solid fa-ranking-star"></i> Posiciones
+            </a>
+        </div>
+        @endif
         <div class="col-auto">
             <button type="button" class="pub-btn"
                 data-changes-url="{{ route('public.changes', $tournament) }}"

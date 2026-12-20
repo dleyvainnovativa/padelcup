@@ -18,6 +18,9 @@ class PointWindowService
     public const DEFAULT_POINTS = 1;
     private const TZ = 'America/Mexico_City';
 
+    /** Per-request cache of normalized windows, keyed by tournament id (avoids N+1 in calendars). */
+    private static array $cache = [];
+
     /** Points for a match scheduled at $startsAt (default when unscheduled or no window). */
     public function pointsFor(Tournament $tournament, ?Carbon $startsAt): int
     {
@@ -29,18 +32,26 @@ class PointWindowService
         $weekday = (int) $local->dayOfWeek;       // 0=Sun … 6=Sat
         $hms = $local->format('H:i:s');
 
-        $windows = $tournament->relationLoaded('pointWindows')
-            ? $tournament->pointWindows
-            : $tournament->pointWindows()->get();
+        return self::resolvePoints($this->windowsFor($tournament), $weekday, $hms);
+    }
 
-        $rows = $windows->map(fn ($w) => [
-            'weekday' => (int) $w->weekday,
-            'starts_at' => $this->timeStr($w->starts_at),
-            'ends_at' => $this->timeStr($w->ends_at),
-            'points' => (int) $w->points,
-        ])->all();
+    /** Normalized windows for a tournament, cached for the request. */
+    private function windowsFor(Tournament $tournament): array
+    {
+        if (! isset(self::$cache[$tournament->id])) {
+            $windows = $tournament->relationLoaded('pointWindows')
+                ? $tournament->pointWindows
+                : $tournament->pointWindows()->get();
 
-        return self::resolvePoints($rows, $weekday, $hms);
+            self::$cache[$tournament->id] = $windows->map(fn ($w) => [
+                'weekday' => (int) $w->weekday,
+                'starts_at' => $this->timeStr($w->starts_at),
+                'ends_at' => $this->timeStr($w->ends_at),
+                'points' => (int) $w->points,
+            ])->all();
+        }
+
+        return self::$cache[$tournament->id];
     }
 
     /**
