@@ -721,8 +721,16 @@ class PublicTournamentController extends Controller
         if ($request->query('view') === 'leaderboard' && $tournament->team_mode) {
             $board = app(\App\Services\TeamRoundRobin\TeamLeaderboardService::class);
             $overall = $board->forTournament($tournament);
-            $categories = $board->categories($tournament)
-                ->map(fn ($c) => ['category' => $c, 'rows' => $board->forCategory($c)]);
+
+            $cats = $board->categories($tournament);
+            if ($request->boolean('general')) {
+                $cats = collect();                                 // General only
+            } elseif ($request->query('cats')) {
+                $ids = array_filter(array_map('intval', explode(',', (string) $request->query('cats'))));
+                $cats = $cats->whereIn('id', $ids)->values();      // selected subset
+            }
+            $categories = $cats->map(fn ($c) => ['category' => $c, 'rows' => $board->forCategory($c)]);
+
             return view('public.display-leaderboard', compact('tournament', 'overall', 'categories', 'rotate', 'refresh'));
         }
 

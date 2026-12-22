@@ -119,6 +119,10 @@
                         </div>
                         <div class="pub-pmatch__meta">
                             {{ $m->category->name }} · {{ $m->contextLabel() }}
+                            @if($m->category?->isTeamRoundRobin())
+                                @php $trrPts = $played ? $m->team_points : app(\App\Services\TeamRoundRobin\PointWindowService::class)->pointsFor($tournament, $m->starts_at); @endphp
+                                @if($trrPts !== null) · <span title="Puntos de este partido" style="color:var(--accent);font-weight:700;">{{ $trrPts }} pt{{ $trrPts == 1 ? '' : 's' }}</span>@endif
+                            @endif
                             @if($m->starts_at) · {{ $m->starts_at->timezone('America/Mexico_City')->translatedFormat('d M H:i') }}@endif
                             @php $mCourtLabel = $tournament->publicCourtLabel($m->court); @endphp
                             @if($mCourtLabel) · {{ $mCourtLabel }}@endif

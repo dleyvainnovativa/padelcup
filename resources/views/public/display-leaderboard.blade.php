@@ -8,35 +8,41 @@
     @vite(['resources/css/app.css'])
     <style>
         .dlb-body { background: var(--bg, #0b0f0d); color: var(--text, #e9f0ec); margin: 0; }
-        .dlb { min-height: 100vh; padding: 2.2vh 2.4vw; display: flex; flex-direction: column; }
-        .dlb__top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2vh; }
+        .dlb { --dpos:#7fd1a3; --dneg:#e5888a; min-height: 100vh; padding: 2.2vh 2.4vw; display: flex; flex-direction: column; }
+        .dlb__top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2.4vh; }
         .dlb__brand { display: flex; align-items: center; gap: 14px; }
         .dlb__title { text-align: center; }
         .dlb__title h1 { font-size: 2.2vw; margin: 0; line-height: 1.1; }
         .dlb__title .dlb__section { font-size: 1.5vw; color: var(--accent, #d9f27a); font-weight: 700; margin-top: 2px; }
         .dlb__clock { font-size: 1.6vw; font-weight: 700; text-align: right; }
         .dlb__clock small { display: block; font-size: .9vw; color: var(--text-muted, #9fb0a8); font-weight: 500; }
-        .dlb__board { flex: 1; display: flex; align-items: flex-start; }
-        table.dlb__t { width: 100%; border-collapse: collapse; font-size: 1.7vw; }
-        .dlb__t th { text-align: center; color: var(--text-muted, #9fb0a8); font-size: 1.05vw; text-transform: uppercase; letter-spacing: .04em; padding: 1vh 1vw; border-bottom: 2px solid var(--border, #243029); }
-        .dlb__t th.l, .dlb__t td.l { text-align: left; }
-        .dlb__t th.r, .dlb__t td.r { text-align: right; }
-        .dlb__t td { padding: 1.15vh 1vw; border-bottom: 1px solid var(--border, #1b241f); }
-        .dlb__t tr:nth-child(odd) td { background: color-mix(in srgb, var(--surface, #141a16) 55%, transparent); }
-        .dlb__pos { color: var(--text-muted, #9fb0a8); width: 3vw; text-align: center; }
-        .dlb__team { font-weight: 700; }
-        .dlb__region { color: var(--text-muted, #9fb0a8); font-weight: 500; font-size: .75em; }
-        .dlb__pts { color: var(--accent, #d9f27a); font-weight: 800; font-size: 2vw; }
-        .dlb__empty { font-size: 1.6vw; color: var(--text-muted, #9fb0a8); margin: auto; }
+        .dlb__board { flex: 1; }
+        /* Card rows (design C), sized for a TV. */
+        .dlb__cards { display: flex; flex-direction: column; gap: 1.4vh; }
+        .dlb__card { display: flex; align-items: center; gap: 1.8vw; background: var(--surface, #141a16); border: 1px solid var(--border, #243029); border-radius: 1vw; padding: 1.7vh 2vw; }
+        .dlb__card--lead { border-color: var(--accent, #d9f27a); }
+        .dlb__rk { width: 3.2vw; height: 3.2vw; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 1.5vw; background: var(--bg-subtle, #1b241f); color: var(--text-muted, #9fb0a8); }
+        .dlb__card--lead .dlb__rk { background: var(--accent, #d9f27a); color: var(--on-accent, #0e3b2e); }
+        .dlb__nm { flex: 1; min-width: 0; }
+        .dlb__nm b { font-size: 2.1vw; }
+        .dlb__nm .dlb__reg { color: var(--text-muted, #9fb0a8); font-size: 1vw; font-weight: 500; }
+        .dlb__st { display: flex; gap: 2.2vw; color: var(--text-muted, #9fb0a8); font-size: 1vw; text-align: center; text-transform: uppercase; letter-spacing: .03em; }
+        .dlb__st b { display: block; color: var(--text, #e9f0ec); font-size: 1.6vw; font-weight: 700; letter-spacing: 0; text-transform: none; margin-top: .3vh; }
+        .dlb__pos { color: var(--dpos) !important; }
+        .dlb__neg { color: var(--dneg) !important; }
+        .dlb__pt { flex: none; text-align: right; min-width: 4.5vw; }
+        .dlb__pt b { font-size: 3.2vw; font-weight: 800; color: var(--accent, #d9f27a); line-height: 1; }
+        .dlb__pt span { display: block; font-size: .95vw; color: var(--text-muted, #9fb0a8); text-transform: uppercase; letter-spacing: .05em; }
+        .dlb__empty { font-size: 1.6vw; color: var(--text-muted, #9fb0a8); margin: auto; text-align: center; }
         .dlb__foot { text-align: center; color: var(--text-muted, #9fb0a8); font-size: .9vw; margin-top: 1.5vh; }
     </style>
 </head>
 <body class="dlb-body">
 @php
     $sections = [];
-    if (!empty($overall)) $sections[] = ['title' => 'General', 'rows' => $overall];
+    if (!empty($overall)) $sections[] = ['title' => 'General', 'rows' => $overall, 'general' => true];
     foreach ($categories as $entry) {
-        if (!empty($entry['rows'])) $sections[] = ['title' => $entry['category']->name, 'rows' => $entry['rows']];
+        if (!empty($entry['rows'])) $sections[] = ['title' => $entry['category']->name, 'rows' => $entry['rows'], 'general' => false];
     }
 @endphp
 <div class="dlb">
@@ -57,27 +63,28 @@
         <div class="dlb__empty">Aún no hay resultados confirmados.</div>
         @else
         @foreach($sections as $si => $sec)
-        <section data-board-section data-title="{{ $sec['title'] }}" style="width:100%;{{ $si === 0 ? '' : 'display:none;' }}">
-            <table class="dlb__t">
-                <thead><tr>
-                    <th class="dlb__pos">#</th><th class="l">Equipo</th>
-                    <th>PJ</th><th>PG</th><th>Dif S</th><th>Dif J</th><th class="r">Pts</th>
-                </tr></thead>
-                <tbody>
-                    @foreach($sec['rows'] as $i => $row)
-                    @php $ds = $row['sets_diff']; $dj = $row['games_diff']; @endphp
-                    <tr>
-                        <td class="dlb__pos">{{ $i + 1 }}</td>
-                        <td class="l"><span class="dlb__team">{{ $row['team']->name }}</span>@if($si===0 && $row['team']->region) <span class="dlb__region">{{ $row['team']->region }}</span>@endif</td>
-                        <td>{{ $row['played'] }}</td>
-                        <td>{{ $row['wins'] }}</td>
-                        <td>{{ ($ds > 0 ? '+' : '') . $ds }}</td>
-                        <td>{{ ($dj > 0 ? '+' : '') . $dj }}</td>
-                        <td class="r dlb__pts">{{ $row['points'] }}</td>
-                    </tr>
-                    @endforeach
-                </tbody>
-            </table>
+        <section data-board-section data-title="{{ $sec['title'] }}" style="{{ $si === 0 ? '' : 'display:none;' }}">
+            <div class="dlb__cards">
+                @foreach($sec['rows'] as $i => $row)
+                @php $ds = $row['sets_diff']; $dj = $row['games_diff']; @endphp
+                <div class="dlb__card {{ $i === 0 ? 'dlb__card--lead' : '' }}">
+                    <div class="dlb__rk">{{ $i + 1 }}</div>
+                    <div class="dlb__nm">
+                        <b>{{ $row['team']->name }}</b>
+                        @if($sec['general'] && $row['team']->region)<span class="dlb__reg"> · {{ $row['team']->region }}</span>@endif
+                    </div>
+                    <div class="dlb__st">
+                        <div>PJ<b>{{ $row['played'] }}</b></div>
+                        <div>PG<b>{{ $row['wins'] }}</b></div>
+                        <div>Sets<b>{{ $row['sets_for'] }}-{{ $row['sets_against'] }}</b></div>
+                        <div>Dif S<b class="{{ $ds > 0 ? 'dlb__pos' : ($ds < 0 ? 'dlb__neg' : '') }}">{{ ($ds > 0 ? '+' : '') . $ds }}</b></div>
+                        <div>Juegos<b>{{ $row['games_for'] }}-{{ $row['games_against'] }}</b></div>
+                        <div>Dif J<b class="{{ $dj > 0 ? 'dlb__pos' : ($dj < 0 ? 'dlb__neg' : '') }}">{{ ($dj > 0 ? '+' : '') . $dj }}</b></div>
+                    </div>
+                    <div class="dlb__pt"><b>{{ $row['points'] }}</b><span>Pts</span></div>
+                </div>
+                @endforeach
+            </div>
         </section>
         @endforeach
         @endif
@@ -88,14 +95,12 @@
 
 <script>
 (function () {
-    // Clock
     function tick() {
         var el = document.querySelector('[data-clock]');
         if (el) el.textContent = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Mexico_City' });
     }
     tick(); setInterval(tick, 1000 * 20);
 
-    // Rotate sections
     var sections = Array.prototype.slice.call(document.querySelectorAll('[data-board-section]'));
     var titleEl = document.querySelector('[data-board-title]');
     var i = 0;
@@ -108,7 +113,6 @@
         if (sections.length > 1) setInterval(function () { i = (i + 1) % sections.length; show(i); }, {{ $rotate }} * 1000);
     }
 
-    // Refresh data by reloading periodically.
     setTimeout(function () { location.reload(); }, {{ $refresh }} * 1000);
 })();
 </script>

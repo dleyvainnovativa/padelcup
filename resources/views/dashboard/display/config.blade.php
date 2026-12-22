@@ -19,6 +19,7 @@
 <div class="tc-card" x-data="{
         kind: 'llegadas',
         venues: [],
+        cats: [], general: false,
         day: '',
         max: 6, rotate: 12, refresh: 30, ahead: 180, back: 45,
         base: @js($displayBase),
@@ -26,6 +27,8 @@
             const p = new URLSearchParams();
             if (this.kind === 'posiciones') {
                 p.set('view', 'leaderboard');
+                if (this.general) p.set('general', '1');
+                else if (this.cats.length) p.set('cats', this.cats.join(','));
                 if (+this.rotate !== 12) p.set('rotate', this.rotate);
                 if (+this.refresh !== 30) p.set('refresh', this.refresh);
                 const q = p.toString();
@@ -53,6 +56,28 @@
             </select>
             <div class="dc__hint">“Posiciones” muestra la tabla general y por categoría, rotando entre ellas.</div>
         </div>
+
+        <div class="dc__field" x-show="kind==='posiciones'">
+            <label class="dc__check">
+                <input type="checkbox" x-model="general">
+                <span>Solo general (sin categorías)</span>
+            </label>
+        </div>
+
+        @if($trrCategories->count())
+        <div class="dc__field" x-show="kind==='posiciones' && !general">
+            <label class="dc__label">Categorías a mostrar</label>
+            <div class="dc__hint">Sin seleccionar = todas. La general siempre se muestra primero.</div>
+            <div class="dc__venues">
+                @foreach($trrCategories as $c)
+                <label class="dc__check">
+                    <input type="checkbox" value="{{ $c->id }}" x-model.number="cats">
+                    <span>{{ $c->name }}</span>
+                </label>
+                @endforeach
+            </div>
+        </div>
+        @endif
         @endif
         @if($venues->count())
         <div class="dc__field" x-show="kind==='llegadas'">

@@ -23,16 +23,12 @@
         </div>
 
         <div x-show="tab==='general'">
-            <div class="tc-card"><div class="tc-card__body">
-                @include('dashboard.teamrr._standings', ['rows' => $overall])
-            </div></div>
+            @include('dashboard.teamrr._standings', ['rows' => $overall])
         </div>
 
         @foreach($categories as $entry)
         <div x-show="tab==='c{{ $entry['category']->id }}'" x-cloak>
-            <div class="tc-card"><div class="tc-card__body">
-                @include('dashboard.teamrr._standings', ['rows' => $entry['rows'], 'showRegion' => false])
-            </div></div>
+            @include('dashboard.teamrr._standings', ['rows' => $entry['rows'], 'showRegion' => false])
         </div>
         @endforeach
     </div>

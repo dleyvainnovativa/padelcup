@@ -24,11 +24,19 @@ class DisplayConfigController extends Controller
             'label' => ucfirst($d->locale('es')->translatedFormat('l d M')),
         ])->values();
 
+        // Team round-robin categories, for the leaderboard pantalla mode.
+        $trrCategories = $tournament->team_mode
+            ? $tournament->categories()
+                ->where('format', \App\Enums\CategoryFormat::TeamRoundRobin->value)
+                ->orderBy('name')->get(['id', 'name'])
+            : collect();
+
         return view('dashboard.display.config', [
-            'tournament' => $tournament,
-            'venues'     => $venues,
-            'days'       => $days,
-            'displayBase' => route('public.display', $tournament),
+            'tournament'    => $tournament,
+            'venues'        => $venues,
+            'days'          => $days,
+            'trrCategories' => $trrCategories,
+            'displayBase'   => route('public.display', $tournament),
         ]);
     }
 }
