@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" class="theme-dark">
+<html lang="es" data-theme="{{ $theme }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,6 +9,7 @@
     <style>
         .dlb-body { background: var(--bg, #0b0f0d); color: var(--text, #e9f0ec); margin: 0; }
         .dlb { --dpos:#7fd1a3; --dneg:#e5888a; min-height: 100vh; padding: 2.2vh 2.4vw; display: flex; flex-direction: column; }
+        [data-theme="light"] .dlb { --dpos:#1a7f55; --dneg:#b4453f; }
         .dlb__top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2.4vh; }
         .dlb__brand { display: flex; align-items: center; gap: 14px; }
         .dlb__title { text-align: center; }

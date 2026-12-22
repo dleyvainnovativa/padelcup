@@ -18,6 +18,7 @@
 
 <div class="tc-card" x-data="{
         kind: 'llegadas',
+        theme: 'dark',
         venues: [],
         cats: [], general: false,
         day: '',
@@ -25,6 +26,7 @@
         base: @js($displayBase),
         get url() {
             const p = new URLSearchParams();
+            if (this.theme === 'light') p.set('theme', 'light');
             if (this.kind === 'posiciones') {
                 p.set('view', 'leaderboard');
                 if (this.general) p.set('general', '1');
@@ -55,6 +57,15 @@
                 <option value="posiciones">Posiciones por equipos</option>
             </select>
             <div class="dc__hint">“Posiciones” muestra la tabla general y por categoría, rotando entre ellas.</div>
+        </div>
+
+        <div class="dc__field">
+            <label class="dc__label">Tema</label>
+            <select x-model="theme" class="pub-select">
+                <option value="dark">Oscuro</option>
+                <option value="light">Claro</option>
+            </select>
+            <div class="dc__hint">El tema de la pantalla se fija aquí; no depende del navegador del televisor.</div>
         </div>
 
         <div class="dc__field" x-show="kind==='posiciones'">
