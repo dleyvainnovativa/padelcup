@@ -36,6 +36,7 @@ class StoreTournamentRequest extends FormRequest
             'is_listed' => ['nullable', 'boolean'],
             'hide_global_ads' => ['nullable', 'boolean'],
             'team_mode' => ['nullable', 'boolean'],
+            'team_points_from_windows' => ['nullable', 'boolean'],
             'day_durations' => ['nullable', 'array'],
             'day_durations.*' => ['nullable', 'integer', 'min:30', 'max:240'],
             'day_hours' => ['nullable', 'array'],

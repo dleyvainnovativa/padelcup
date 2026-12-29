@@ -7,21 +7,26 @@ use App\Models\Tournament;
 use Carbon\Carbon;
 
 /**
- * Resolves how many points a match is worth from the tournament's time windows,
- * and freezes that value onto a team-RR match when its result is confirmed.
+ * Resolves how many points a team-RR match is worth and freezes that value onto
+ * the match when its result is confirmed (read by TeamLeaderboardService).
  *
- * Windows are (weekday, start_time, end_time → points). No match → DEFAULT (1).
- * Times are compared in the tournament's local zone (America/Mexico_City).
+ * Two sources, chosen per tournament:
+ *   - DEFAULT: the match's point TIER nominal value (category_point_tiers.points)
+ *     — the schedule defines both quantity and value.
+ *   - OPTIONAL (tournament.team_points_from_windows = true): the value is
+ *     resolved from the time WINDOW the match is scheduled in (weekday + range →
+ *     points), defaulting to 1 when nothing matches. The tier still fixes how
+ *     many matches each player plays; only the value floats with the clock.
  */
 class PointWindowService
 {
     public const DEFAULT_POINTS = 1;
     private const TZ = 'America/Mexico_City';
 
-    /** Per-request cache of normalized windows, keyed by tournament id (avoids N+1 in calendars). */
+    /** Per-request cache of normalized windows, keyed by tournament id. */
     private static array $cache = [];
 
-    /** Points for a match scheduled at $startsAt (default when unscheduled or no window). */
+    /** Points for a match scheduled at $startsAt (window mode; default otherwise). */
     public function pointsFor(Tournament $tournament, ?Carbon $startsAt): int
     {
         if (! $startsAt) {
@@ -66,7 +71,6 @@ class PointWindowService
             if ((int) $w['weekday'] !== $weekday) {
                 continue;
             }
-            // [start, end): inclusive start, exclusive end.
             if ($hms >= $w['starts_at'] && $hms < $w['ends_at']) {
                 return (int) $w['points'];
             }
@@ -80,14 +84,27 @@ class PointWindowService
         return $s1 < $e2 && $s2 < $e1;
     }
 
-    /** Freeze the point value on a team-RR match (call at confirmation). No-op otherwise. */
+    /**
+     * Freeze the point value on a team-RR match (call at confirmation). The
+     * value is the match's tier nominal by default, or the time-window value
+     * when the tournament opts into window-based points. No-op for other formats.
+     */
     public function freezeForMatch(GameMatch $match): void
     {
         if (! $match->category || ! $match->category->isTeamRoundRobin()) {
             return;
         }
-        $points = $this->pointsFor($match->category->tournament, $match->starts_at);
-        $match->forceFill(['team_points' => $points])->saveQuietly();
+
+        $tournament = $match->category->tournament;
+
+        if ($tournament && $tournament->team_points_from_windows) {
+            $points = $this->pointsFor($tournament, $match->starts_at);
+        } else {
+            // Default: the tier's nominal value (schedule = quantity + value).
+            $points = $match->pointTier?->points ?? self::DEFAULT_POINTS;
+        }
+
+        $match->forceFill(['team_points' => (int) $points])->saveQuietly();
     }
 
     /**
@@ -108,7 +125,6 @@ class PointWindowService
 
     private function timeStr($t): string
     {
-        // Accept "HH:MM" or "HH:MM:SS" (DB time columns come back as H:i:s).
         $s = (string) $t;
         return strlen($s) === 5 ? $s . ':00' : $s;
     }

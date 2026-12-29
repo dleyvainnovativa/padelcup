@@ -5,20 +5,22 @@ namespace App\Http\Controllers\TeamRoundRobin;
 use App\Enums\CategoryFormat;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
-use App\Models\TournamentPlayerAvailability;
+use App\Models\Player;
+use App\Models\PlayerAvailability;
 use App\Models\TournamentTeam;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 
 /**
  * Team-leader portal for a team-event tournament. No account: the magic-link
  * token binds the session to one team.
  *
- * As of the player-format redesign (2026-12-22) the leader NO LONGER builds
- * pairs — the fixture generator forms them with partner rotation (Phase 4).
- * The leader instead manages, from the imported roster:
+ * The leader manages, from the imported roster:
  *   - per-player point-tier ELIGIBILITY (which point values each player may play);
  *   - per-player AVAILABILITY across the tournament days.
+ *
+ * Availability is stored in `player_availabilities` (keyed by normalized name),
+ * the same store the SchedulingService honors — so what the leader enters feeds
+ * the auto-scheduler directly (off days are skipped; from/until bound the slot).
  */
 class LeaderPortalController extends Controller
 {
@@ -53,7 +55,6 @@ class LeaderPortalController extends Controller
             ->with('pointTiers')
             ->orderBy('name')->get();
 
-        // Roster entries for this team, eager eligibility, grouped by category.
         $roster = $team->rosterEntries()
             ->with(['player:id,name', 'pointTiers:id'])
             ->get()
@@ -67,7 +68,7 @@ class LeaderPortalController extends Controller
             }
         }
 
-        // Tournament day range (for the availability grid).
+        // Tournament day range.
         $days = [];
         if ($tournament->starts_on && $tournament->ends_on) {
             for ($d = $tournament->starts_on->copy(); $d->lte($tournament->ends_on); $d->addDay()) {
@@ -75,20 +76,34 @@ class LeaderPortalController extends Controller
             }
         }
 
-        // Players union across all this team's categories (availability is per
-        // person, not per category).
+        // Players union across categories, with their normalized name (the
+        // availability key).
         $players = $roster->flatten()->map->player->filter()->unique('id')->sortBy('name')->values();
+        $normByPlayer = [];
+        foreach ($players as $pl) {
+            $normByPlayer[$pl->id] = Player::normalize($pl->name);
+        }
 
-        // Existing availability for those players, keyed [player_id][Y-m-d].
+        // Existing availability from player_availabilities, keyed [player_id][Y-m-d].
         $avail = [];
-        $rows = TournamentPlayerAvailability::where('tournament_id', $tournament->id)
-            ->whereIn('player_id', $players->pluck('id'))->get();
-        foreach ($rows as $r) {
-            $avail[$r->player_id][$r->day->toDateString()] = [
-                'off' => (bool) $r->unavailable,
-                'from' => $r->earliest_time ? substr((string) $r->earliest_time, 0, 5) : '',
-                'until' => $r->latest_time ? substr((string) $r->latest_time, 0, 5) : '',
-            ];
+        $norms = array_values(array_unique($normByPlayer));
+        if (! empty($norms)) {
+            $rows = PlayerAvailability::where('tournament_id', $tournament->id)
+                ->whereIn('normalized_name', $norms)->get();
+            $byNorm = [];
+            foreach ($rows as $r) {
+                $day = $r->day instanceof \Carbon\Carbon ? $r->day->toDateString() : (string) $r->day;
+                $byNorm[$r->normalized_name][$day] = [
+                    'off' => (bool) $r->unavailable,
+                    'from' => $r->earliest_time ? substr((string) $r->earliest_time, 0, 5) : '',
+                    'until' => $r->latest_time ? substr((string) $r->latest_time, 0, 5) : '',
+                ];
+            }
+            foreach ($normByPlayer as $pid => $norm) {
+                if (isset($byNorm[$norm])) {
+                    $avail[$pid] = $byNorm[$norm];
+                }
+            }
         }
 
         return view('tournament-leader.home', compact(
@@ -104,7 +119,7 @@ class LeaderPortalController extends Controller
 
         $data = $request->validate([
             'category_id' => ['required', 'integer'],
-            'elig' => ['nullable', 'array'],            // elig[player_id][] = tier_id
+            'elig' => ['nullable', 'array'],
         ]);
 
         $category = Category::where('tournament_id', $team->tournament_id)
@@ -123,7 +138,6 @@ class LeaderPortalController extends Controller
                 array_map('intval', (array) ($elig[$entry->player_id] ?? [])),
                 $validTierIds,
             ));
-            // sync([]) stores no rows → resolves to "all tiers" (safe default).
             $entry->pointTiers()->sync($picked);
         }
 
@@ -140,11 +154,17 @@ class LeaderPortalController extends Controller
         $tournament = $team->tournament;
 
         $data = $request->validate([
-            'avail' => ['nullable', 'array'],           // avail[player_id][Y-m-d] = {off,from,until}
+            'avail' => ['nullable', 'array'],
         ]);
 
-        // Only players actually on this team's roster, and only days in range.
-        $rosterPlayerIds = $team->rosterEntries()->pluck('player_id')->map(fn ($i) => (int) $i)->unique()->all();
+        // Roster players (id → normalized name) and valid tournament days.
+        $rosterPlayers = Player::whereIn('id', $team->rosterEntries()->pluck('player_id')->unique())
+            ->get(['id', 'name']);
+        $normByPlayer = [];
+        foreach ($rosterPlayers as $pl) {
+            $normByPlayer[$pl->id] = Player::normalize($pl->name);
+        }
+
         $validDays = [];
         if ($tournament->starts_on && $tournament->ends_on) {
             for ($d = $tournament->starts_on->copy(); $d->lte($tournament->ends_on); $d->addDay()) {
@@ -154,9 +174,11 @@ class LeaderPortalController extends Controller
 
         foreach ((array) ($data['avail'] ?? []) as $playerId => $byDay) {
             $playerId = (int) $playerId;
-            if (! in_array($playerId, $rosterPlayerIds, true) || ! is_array($byDay)) {
+            if (! isset($normByPlayer[$playerId]) || ! is_array($byDay)) {
                 continue;
             }
+            $norm = $normByPlayer[$playerId];
+
             foreach ($byDay as $day => $cell) {
                 if (! isset($validDays[$day]) || ! is_array($cell)) {
                     continue;
@@ -168,16 +190,15 @@ class LeaderPortalController extends Controller
                     $from = $until = null;
                 }
 
-                $key = ['tournament_id' => $tournament->id, 'player_id' => $playerId, 'day' => $day];
+                $key = ['tournament_id' => $tournament->id, 'normalized_name' => $norm, 'day' => $day];
 
-                // An empty cell (available all day, no window) → remove any row.
+                // Empty cell (available all day, no window) → remove any row.
                 if (! $off && $from === null && $until === null) {
-                    TournamentPlayerAvailability::where($key)->delete();
+                    PlayerAvailability::where($key)->delete();
                     continue;
                 }
 
-                TournamentPlayerAvailability::updateOrCreate($key, [
-                    'tournament_team_id' => $team->id,
+                PlayerAvailability::updateOrCreate($key, [
                     'unavailable' => $off,
                     'earliest_time' => $from,
                     'latest_time' => $until,
@@ -202,7 +223,6 @@ class LeaderPortalController extends Controller
         if ($t === '') {
             return null;
         }
-        // Accept "HH:MM" → "HH:MM:00".
         return strlen($t) === 5 ? $t . ':00' : $t;
     }
 

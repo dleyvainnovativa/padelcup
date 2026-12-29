@@ -245,6 +245,15 @@
                 </label>
             </div>
 
+            <div class="form-check mt-3" @if(!old('team_mode', $tournament->team_mode)) style="opacity:.6" @endif>
+                <input type="hidden" name="team_points_from_windows" value="0">
+                <input type="checkbox" name="team_points_from_windows" id="team_points_from_windows" value="1" class="form-check-input" @checked(old('team_points_from_windows', $tournament->team_points_from_windows))>
+                <label for="team_points_from_windows" class="form-check-label" style="font-size:13px;">
+                    Puntos por horario (en vez del valor de la entrada)
+                    <span style="display:block;font-size:12px;color:var(--text-faint);">Solo modo por equipos. Si se activa, el valor en puntos de cada partido se toma de las ventanas de horario (Puntos) según cuándo se juega, en vez del valor fijo de su entrada de puntos. La cantidad de partidos siempre viene del esquema de la categoría.</span>
+                </label>
+            </div>
+
             <div class="d-flex justify-content-between align-items-center mt-4">
                 <div class="d-flex gap-2">
                     <button type="submit" class="btn btn-accent">Guardar</button>
