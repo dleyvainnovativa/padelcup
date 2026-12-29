@@ -38,6 +38,7 @@ class Tournament extends Model
         'registration_closes_at',
         'phase',
         'team_mode',
+        'team_points_from_windows',
         'locked_at',
         'is_listed',
         'invitation_ttl_hours',
@@ -59,6 +60,7 @@ class Tournament extends Model
             'registration_closes_at' => 'datetime',
             'phase' => TournamentPhase::class,
             'team_mode' => 'boolean',
+            'team_points_from_windows' => 'boolean',
             'public_court_visibility' => \App\Enums\PublicCourtVisibility::class,
             'locked_at' => 'datetime',
             'expiry_policy' => ExpiryPolicy::class,
@@ -189,7 +191,7 @@ class Tournament extends Model
         $venue = $this->showsPublicVenue() ? ($court->venue?->name) : null;
         $name = $this->showsPublicCourtName() ? $court->name : null;
 
-        return implode(' · ', array_filter([$venue, $name], fn ($v) => filled($v)));
+        return implode(' · ', array_filter([$venue, $name], fn($v) => filled($v)));
     }
 
     /** Public URL for the cover image, or null if none uploaded. */

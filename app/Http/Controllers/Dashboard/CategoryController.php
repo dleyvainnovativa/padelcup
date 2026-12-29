@@ -22,11 +22,17 @@ class CategoryController extends Controller
     {
         $this->authorize('update', $tournament);
 
+        $data = $request->validated();
+        $tiers = $data['tiers'] ?? [];
+        unset($data['tiers']); // not a column — synced to category_point_tiers below
+
         $category = Category::create([
-            ...$request->validated(),
+            ...$data,
             'tournament_id' => $tournament->id,
             'tint' => $this->nextTint($tournament),
         ]);
+
+        $this->syncPointTiers($category, $tiers);
 
         return redirect()
             ->route('categories.show', [$tournament, $category])
@@ -57,6 +63,7 @@ class CategoryController extends Controller
         abort_unless($category->tournament_id === $tournament->id, 404);
 
         $teamCount = $tournament->teams()->where('is_active', true)->count();
+        $category->load('pointTiers');
 
         return view('dashboard.categories.edit', compact('tournament', 'category', 'teamCount'));
     }
@@ -105,7 +112,19 @@ class CategoryController extends Controller
             ]);
         }
 
-        $category->update($request->validated());
+        $data = $request->validated();
+        $tiers = $data['tiers'] ?? [];
+        unset($data['tiers']);
+
+        $category->update($data);
+
+        // Sync the points schedule: keep it for team-player categories, clear it
+        // when the category is (or becomes) any other format.
+        if ($category->isTeamRoundRobin()) {
+            $this->syncPointTiers($category, $tiers);
+        } else {
+            $category->pointTiers()->delete();
+        }
 
         // Rebuild for the new format, clearing the stage it no longer has. force:
         // the results case was already confirmed above; a fresh category rebuilds
@@ -139,6 +158,27 @@ class CategoryController extends Controller
         return redirect()
             ->route('tournaments.show', $tournament)
             ->with('status', 'Categoría eliminada.');
+    }
+
+    /**
+     * Replace a category's points schedule with the submitted tiers. Rows were
+     * cleaned + feasibility-checked by StoreCategoryRequest; here we just persist
+     * them, sort_order following submission order.
+     *
+     * @param array<int, array{points?:mixed, count?:mixed, label?:mixed}> $tiers
+     */
+    private function syncPointTiers(Category $category, array $tiers): void
+    {
+        $category->pointTiers()->delete();
+
+        foreach (array_values($tiers) as $i => $row) {
+            $category->pointTiers()->create([
+                'points' => (int) ($row['points'] ?? 0),
+                'matches_per_player' => (int) ($row['count'] ?? 0),
+                'label' => ($row['label'] ?? null) ?: null,
+                'sort_order' => $i,
+            ]);
+        }
     }
 
     /** Auto-assign the next tint (1..6, cycling) based on existing categories. */

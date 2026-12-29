@@ -21,7 +21,8 @@
                 @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>
 
-            <div class="row g-3" x-data="{ fmt: '{{ old('format','round_robin') }}', P: {{ (int) old('trr_pairs_per_team', 2) }}, T: {{ (int) ($teamCount ?? 0) }}, allowed(){ let a=this.T-1, b=this.P; if(a<1||b<1) return []; let g=(x,y)=>y?g(y,x%y):x; let step=a/g(b,a); let out=[]; for(let m=step;m<=b*a;m+=step) out.push(m); return out; } }">
+            @php $trrTiersInit = old('tiers', [['points'=>1,'count'=>3],['points'=>2,'count'=>2],['points'=>3,'count'=>1]]); @endphp
+            <div class="row g-3" x-data="{ fmt: '{{ old('format','round_robin') }}', T: {{ (int) ($teamCount ?? 0) }}, J: {{ (int) old('trr_players_per_team', 4) }}, tiers: {{ \Illuminate\Support\Js::from($trrTiersInit) }}, tierOk(c){ c=parseInt(c)||0; if(c<1||this.T<2||this.J<2) return false; let p=this.J*c; return p%2===0 && (p/2)%(this.T-1)===0; }, tierMatches(c){ c=parseInt(c)||0; if(!this.tierOk(c)) return 0; return Math.floor(this.T*this.J*c/4); }, mPerPlayer(){ return this.tiers.reduce((s,r)=>s+(parseInt(r.count)||0),0); }, totalMatches(){ return this.tiers.reduce((s,r)=>s+this.tierMatches(r.count),0); }, allowedCounts(){ let out=[]; if(this.T<2||this.J<2) return out; for(let c=1;c<=24;c++){ let p=this.J*c; if(p%2) continue; if((p/2)%(this.T-1)) continue; out.push(c);} return out; }, addTier(){ let mx=this.tiers.reduce((m,r)=>Math.max(m,parseInt(r.points)||0),0); this.tiers.push({points:mx+1,count:1}); }, removeTier(i){ this.tiers.splice(i,1); } }">
                 <div class="col-12 col-md-6">
                     <label class="form-label" style="font-size:13px;font-weight:500;">Formato</label>
                     <select name="format" x-model="fmt" class="form-select @error('format') is-invalid @enderror" style="border-radius:var(--radius);">
@@ -35,28 +36,51 @@
                     @error('format')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
 
-                {{-- Team round-robin config — shown only for that format --}}
+                {{-- Team *player* format config — shown only for that format --}}
                 <div class="col-12" x-show="fmt==='team_round_robin'" x-cloak>
                     <div class="tc-card" style="background:var(--bg-subtle);"><div class="tc-card__body">
                         <div style="font-size:13px;font-weight:600;" class="mb-2">Configuración por equipos</div>
-                        <div class="page-sub mb-3">Equipos activos en el torneo: <strong>{{ $teamCount ?? 0 }}</strong> (T). Define las parejas por equipo (P) y los partidos por pareja (M) en esta categoría.</div>
-                        <div class="row g-3">
+                        <div class="page-sub mb-3">Equipos activos en el torneo: <strong>{{ $teamCount ?? 0 }}</strong> (T). Define los <strong>jugadores por equipo (J)</strong> y el <strong>esquema de puntos</strong>: cuántos partidos juega cada jugador en cada valor de puntos.</div>
+
+                        <div class="row g-3 mb-3">
                             <div class="col-6 col-md-4">
-                                <label class="form-label" style="font-size:13px;font-weight:500;">Parejas por equipo (P)</label>
-                                <input type="number" name="trr_pairs_per_team" x-model.number="P" min="1" max="64"
-                                    value="{{ old('trr_pairs_per_team', 2) }}" class="form-control @error('trr_pairs_per_team') is-invalid @enderror" style="border-radius:var(--radius);">
-                                @error('trr_pairs_per_team')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                            </div>
-                            <div class="col-6 col-md-4">
-                                <label class="form-label" style="font-size:13px;font-weight:500;">Partidos por pareja (M)</label>
-                                <input type="number" name="trr_matches_per_pair" min="1"
-                                    value="{{ old('trr_matches_per_pair') }}" class="form-control @error('trr_matches_per_pair') is-invalid @enderror" style="border-radius:var(--radius);">
-                                @error('trr_matches_per_pair')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                <label class="form-label" style="font-size:13px;font-weight:500;">Jugadores por equipo (J)</label>
+                                <input type="number" name="trr_players_per_team" x-model.number="J" min="2" max="64"
+                                    value="{{ old('trr_players_per_team', 4) }}" class="form-control @error('trr_players_per_team') is-invalid @enderror" style="border-radius:var(--radius);">
+                                @error('trr_players_per_team')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                         </div>
-                        <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">
-                            <template x-if="T<2"><span>Agrega al menos 2 equipos activos para poder generar.</span></template>
-                            <template x-if="T>=2 && allowed().length"><span>Valores permitidos de M: <strong x-text="allowed().join(', ')"></strong>.</span></template>
+
+                        <label class="form-label" style="font-size:13px;font-weight:500;">Esquema de puntos (partidos por jugador en cada valor)</label>
+                        @error('tiers')<div class="text-danger" style="font-size:12px;margin-bottom:6px;">{{ $message }}</div>@enderror
+                        <template x-for="(row, i) in tiers" :key="i">
+                            <div class="row g-2 align-items-end mb-2">
+                                <div class="col-4 col-md-3">
+                                    <label class="form-label" style="font-size:12px;color:var(--text-muted);">Puntos</label>
+                                    <input type="number" min="1" :name="`tiers[${i}][points]`" x-model.number="row.points"
+                                        class="form-control form-control-sm" style="border-radius:var(--radius);">
+                                </div>
+                                <div class="col-5 col-md-4">
+                                    <label class="form-label" style="font-size:12px;color:var(--text-muted);">Partidos por jugador</label>
+                                    <input type="number" min="1" :name="`tiers[${i}][count]`" x-model.number="row.count"
+                                        class="form-control form-control-sm" :class="tierOk(row.count) ? '' : 'is-invalid'" style="border-radius:var(--radius);">
+                                </div>
+                                <div class="col-2 col-md-4" style="font-size:12px;padding-bottom:7px;">
+                                    <span x-show="tierOk(row.count)" style="color:var(--text-muted);"><span x-text="tierMatches(row.count)"></span> partidos</span>
+                                    <span x-show="!tierOk(row.count)" style="color:var(--danger-text);">no balancea</span>
+                                </div>
+                                <div class="col-1" style="padding-bottom:4px;">
+                                    <button type="button" class="btn btn-soft btn-sm" x-on:click="removeTier(i)" x-show="tiers.length > 1" title="Quitar">&times;</button>
+                                </div>
+                            </div>
+                        </template>
+                        <button type="button" class="btn btn-soft btn-sm mt-1" x-on:click="addTier()">+ Agregar entrada</button>
+
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:10px;">
+                            <template x-if="T < 2"><span>Agrega al menos 2 equipos activos para poder generar.</span></template>
+                            <template x-if="T >= 2 && J >= 2">
+                                <span>Cada jugador juega <strong x-text="mPerPlayer()"></strong> partidos (M). Total de la categoría: <strong x-text="totalMatches()"></strong>. Cantidades que equilibran para J=<span x-text="J"></span>, T=<span x-text="T"></span>: <strong x-text="allowedCounts().join(', ')"></strong>.</span>
+                            </template>
                         </div>
                     </div></div>
                 </div>

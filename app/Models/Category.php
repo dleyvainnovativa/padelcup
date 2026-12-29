@@ -31,6 +31,7 @@ class Category extends Model
         'max_pairs',
         'trr_pairs_per_team',
         'trr_matches_per_pair',
+        'trr_players_per_team',
         'price_centavos',
         'registration_opens_at',
         'registration_closes_at',
@@ -104,6 +105,14 @@ class Category extends Model
     public function pairs()
     {
         return $this->hasMany(Pair::class);
+    }
+
+    /** The team-player points schedule (tiers), ordered for display. */
+    public function pointTiers()
+    {
+        return $this->hasMany(\App\Models\CategoryPointTier::class)
+            ->orderBy('sort_order')
+            ->orderBy('points');
     }
 
     public function groups()
@@ -214,6 +223,19 @@ class Category extends Model
     {
         return $this->format === CategoryFormat::TeamRoundRobin;
     }
+
+    /**
+     * Tiers shaped for TeamPlayerPlanner: [['points'=>int,'count'=>int], ...].
+     * Reads the loaded pointTiers relation.
+     */
+    public function trrTierSpec(): array
+    {
+        return $this->pointTiers
+            ->map(fn($t) => ['points' => (int) $t->points, 'count' => (int) $t->matches_per_player])
+            ->values()
+            ->all();
+    }
+
     public function winnersForGroupPosition(int $position): int
     {
         $map = $this->winners_per_group ?? [];
