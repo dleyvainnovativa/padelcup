@@ -8,8 +8,9 @@ use App\Services\TeamRoundRobin\TournamentTeamImportService;
 use Illuminate\Http\Request;
 
 /**
- * Special import for team events (Phase 3): players + teams + categories + leader
- * flag. Same 3-step flow as the other importers: upload/paste → preview → commit.
+ * Special import for the team player format: players + teams + categories +
+ * leader flag + per-player eligibility, and (in the preview) each category's
+ * J + points schedule. Flow: upload/paste → preview → commit.
  */
 class TournamentTeamImportController extends Controller
 {
@@ -61,22 +62,23 @@ class TournamentTeamImportController extends Controller
                 ->withErrors(['file' => 'La sesión de importación expiró. Vuelve a subir el archivo.']);
         }
 
-        $pmMap = (array) $request->input('pm', []);
-        $res = $this->import->commit($tournament, $rows, $pmMap);
+        $cfgMap = (array) $request->input('cfg', []);
+        $res = $this->import->commit($tournament, $rows, $cfgMap);
         session()->forget('trr_import_rows_' . $tournament->id);
 
         $parts = [];
         if ($res['teams_created'] > 0)         $parts[] = "{$res['teams_created']} equipos creados";
         if ($res['categories_created'] > 0)    $parts[] = "{$res['categories_created']} categorías creadas";
-        if ($res['categories_configured'] > 0) $parts[] = "{$res['categories_configured']} categorías con P/M";
+        if ($res['categories_configured'] > 0) $parts[] = "{$res['categories_configured']} categorías configuradas";
         if ($res['players_added'] > 0)         $parts[] = "{$res['players_added']} jugadores en roster";
+        if ($res['eligibility_set'] > 0)       $parts[] = "{$res['eligibility_set']} con elegibilidad";
         if ($res['leaders_set'] > 0)           $parts[] = "{$res['leaders_set']} líderes asignados";
         if ($res['players_already'] > 0)       $parts[] = "{$res['players_already']} ya estaban";
         $msg = 'Importación completa: ' . (empty($parts) ? 'sin cambios' : implode(', ', $parts)) . '.';
         if ($res['categories_invalid'] > 0) {
-            $msg .= " {$res['categories_invalid']} categoría(s) con P/M inválido quedaron sin configurar; ajústalas en la categoría.";
+            $msg .= " {$res['categories_invalid']} categoría(s) con esquema inválido quedaron sin configurar; ajústalas en la categoría.";
         } elseif ($res['categories_created'] > 0 && $res['categories_configured'] === 0) {
-            $msg .= ' Configura P y M en las categorías nuevas antes de generar el rol.';
+            $msg .= ' Configura J y el esquema de puntos en las categorías nuevas antes de generar el rol.';
         }
 
         return redirect()->route('tournament.teams.index', $tournament)->with('status', $msg);

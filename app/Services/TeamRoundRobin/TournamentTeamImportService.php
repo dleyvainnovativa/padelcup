@@ -3,6 +3,7 @@
 namespace App\Services\TeamRoundRobin;
 
 use App\Models\Category;
+use App\Models\CategoryPointTier;
 use App\Models\Player;
 use App\Models\TeamRosterEntry;
 use App\Models\Tournament;
@@ -10,10 +11,11 @@ use App\Models\TournamentTeam;
 use Illuminate\Support\Str;
 
 /**
- * Special import for team events: one player per row, with their team, category,
- * contact and a leader flag. Creates teams that don't exist, rosters players
- * into (team, category), and designates each team's leader. Categories must
- * already exist in the tournament (manager creates them first, with P/M).
+ * Special import for the team *player* format: one player per row, with their
+ * team, category, contact, a leader flag and optional per-player point-tier
+ * ELIGIBILITY. Creates teams/categories that don't exist, rosters players into
+ * (team, category), designates leaders, and (via the preview form) sets each
+ * category's J + points schedule, validated by TeamPlayerPlanner.
  *
  * parse → preview → commit, mirroring the league importer shape.
  */
@@ -23,19 +25,44 @@ class TournamentTeamImportService
     {
         $h = strtolower(trim(Str::ascii($raw)));
         return match ($h) {
-            'jugador', 'nombre', 'player', 'name'        => 'name',
-            'equipo', 'team', 'escuadra'                 => 'team',
-            'categoria', 'category', 'cat'               => 'category',
-            'email', 'correo', 'e-mail', 'mail'          => 'email',
-            'telefono', 'phone', 'tel', 'celular', 'cel' => 'phone',
-            'lider', 'leader', 'capitan', 'captain'      => 'leader',
-            default                                       => null,
+            'jugador', 'nombre', 'player', 'name'                   => 'name',
+            'equipo', 'team', 'escuadra'                            => 'team',
+            'categoria', 'category', 'cat'                          => 'category',
+            'email', 'correo', 'e-mail', 'mail'                     => 'email',
+            'telefono', 'phone', 'tel', 'celular', 'cel'            => 'phone',
+            'lider', 'leader', 'capitan', 'captain'                 => 'leader',
+            'elegibilidad', 'puntos', 'valores', 'tiers', 'puntajes' => 'eligibility',
+            default                                                  => null,
         };
     }
 
     private function truthy(string $v): bool
     {
         return in_array(strtolower(trim(Str::ascii($v))), ['si', 'si ', 's', 'yes', 'y', '1', 'true', 'x', 'lider', 'capitan'], true);
+    }
+
+    /**
+     * Parse an eligibility cell into a list of integer point values. Accepts
+     * ";", "/", "|" or whitespace as separators (not comma — that's the CSV
+     * delimiter). Empty → null (meaning: eligible for every tier).
+     *
+     * @return int[]|null
+     */
+    private function parseEligibility(string $v): ?array
+    {
+        $v = trim($v);
+        if ($v === '') {
+            return null;
+        }
+        $parts = preg_split('/[;\/|\s]+/', $v, -1, PREG_SPLIT_NO_EMPTY);
+        $vals = [];
+        foreach ($parts as $p) {
+            if (is_numeric($p)) {
+                $vals[] = (int) $p;
+            }
+        }
+        $vals = array_values(array_unique($vals));
+        return empty($vals) ? null : $vals;
     }
 
     /** @return array{rows: array, errors: string[], total: int} */
@@ -65,7 +92,7 @@ class TournamentTeamImportService
                     $pretty = ['name' => 'jugador', 'team' => 'equipo', 'category' => 'categoría'];
                     return ['rows' => [], 'errors' => [
                         'Faltan columnas requeridas: ' . implode(', ', array_map(fn ($m) => $pretty[$m], $missing))
-                            . '. Encabezado esperado: jugador, equipo, categoría, email, teléfono, líder.',
+                            . '. Encabezado esperado: jugador, equipo, categoría, email, teléfono, líder, elegibilidad.',
                     ], 'total' => 0];
                 }
                 continue;
@@ -86,22 +113,24 @@ class TournamentTeamImportService
             if ($cat === '')  { $errors[] = "Línea {$lineNo}: falta la categoría."; continue; }
 
             $rows[] = [
-                'name'     => $name,
-                'team'     => $team,
-                'category' => $cat,
-                'email'    => $get('email') ?: null,
-                'phone'    => $get('phone') ?: null,
-                'leader'   => $this->truthy($get('leader')),
+                'name'        => $name,
+                'team'        => $team,
+                'category'    => $cat,
+                'email'       => $get('email') ?: null,
+                'phone'       => $get('phone') ?: null,
+                'leader'      => $this->truthy($get('leader')),
+                'eligibility' => $this->parseEligibility($get('eligibility')),  // int[]|null (point values)
             ];
         }
 
         return ['rows' => $rows, 'errors' => $errors, 'total' => count($rows)];
     }
 
-    /** Map of category_key => Category for this tournament. */
+    /** Map of category_key => Category (with pointTiers) for this tournament. */
     private function categoryIndex(Tournament $tournament): \Illuminate\Support\Collection
     {
-        return $tournament->categories()->get()->keyBy(fn ($c) => Category::normalizeKey($c->name));
+        return $tournament->categories()->with('pointTiers')->get()
+            ->keyBy(fn ($c) => Category::normalizeKey($c->name));
     }
 
     /** @return array{teams: array, new_categories: string[], categories: array, totals: array} */
@@ -112,16 +141,14 @@ class TournamentTeamImportService
             ->keyBy(fn ($t) => Player::normalize($t->name));
 
         $teams = [];
-        $newCats = [];  // catKey => display name (categories the import will create)
-        $totals = ['teams' => 0, 'new_teams' => 0, 'players' => 0, 'to_add' => 0, 'already' => 0, 'leaders' => 0, 'new_categories' => 0];
+        $newCats = [];
+        $totals = ['teams' => 0, 'new_teams' => 0, 'players' => 0, 'to_add' => 0, 'already' => 0, 'leaders' => 0, 'new_categories' => 0, 'with_eligibility' => 0];
 
-        // Per-category meta for the "Categorías" tab: participating teams (T) and
-        // the smallest per-team player count (to warn when P would need ≥2P players).
         $catMeta = $this->categoryMeta($rows);
 
         foreach ($rows as $row) {
             $catKey = Category::normalizeKey($row['category']);
-            $category = $cats->get($catKey);              // null → will be created
+            $category = $cats->get($catKey);
             if (! $category && ! isset($newCats[$catKey])) {
                 $newCats[$catKey] = $row['category'];
             }
@@ -140,7 +167,7 @@ class TournamentTeamImportService
                     'name' => $existing->name ?? $row['team'],
                     'exists' => (bool) $existing,
                     'leader' => null,
-                    'categories' => [], // catName => [ [name,status], ... ]
+                    'categories' => [],
                     'roster' => $rosterSet,
                     'seen' => [],
                 ];
@@ -151,17 +178,22 @@ class TournamentTeamImportService
             $pNorm = Player::normalize($row['name']);
             $dedupeKey = $catKey . ':' . $pNorm;
             if (isset($teams[$tKey]['seen'][$dedupeKey])) {
-                continue; // duplicate row within file
+                continue;
             }
             $teams[$tKey]['seen'][$dedupeKey] = true;
 
             $player = Player::where('normalized_name', $pNorm)->first();
-            // A new category has no roster yet, so a player can't already be on it.
             $onRoster = $category && isset($teams[$tKey]['roster'][$category->id][$player->id ?? -1]);
             $status = $onRoster ? 'en_roster' : ($player ? 'existente' : 'nuevo');
-            $teams[$tKey]['categories'][$catName][] = ['name' => $row['name'], 'status' => $status, 'leader' => $row['leader']];
+            $teams[$tKey]['categories'][$catName][] = [
+                'name' => $row['name'],
+                'status' => $status,
+                'leader' => $row['leader'],
+                'eligibility' => $row['eligibility'],      // int[]|null (point values)
+            ];
 
             if ($onRoster) $totals['already']++; else $totals['to_add']++;
+            if ($row['eligibility'] !== null) $totals['with_eligibility']++;
             $totals['players']++;
 
             if ($row['leader'] && $teams[$tKey]['leader'] === null) {
@@ -178,18 +210,22 @@ class TournamentTeamImportService
             $out[] = $t;
         }
 
-        // Build the per-category rows (with current P/M for existing categories).
+        // Per-category config rows: current J + schedule for existing categories.
         $categories = [];
         foreach ($catMeta as $key => $meta) {
             $existing = $cats->get($key);
+            $tiers = $existing
+                ? $existing->pointTiers->map(fn ($t) => ['points' => (int) $t->points, 'count' => (int) $t->matches_per_player])->values()->all()
+                : [];
             $categories[] = [
                 'key'         => $key,
                 'name'        => $meta['name'],
                 'exists'      => (bool) $existing,
                 'T'           => $meta['T'],
                 'min_players' => $meta['min_players'],
-                'P'           => $existing?->trr_pairs_per_team,
-                'M'           => $existing?->trr_matches_per_pair,
+                'J'           => $existing?->trr_players_per_team,
+                'tiers'       => $tiers,
+                'configured'  => $existing && $existing->trr_players_per_team && count($tiers) > 0,
             ];
         }
         usort($categories, fn ($a, $b) => strcmp($a['name'], $b['name']));
@@ -203,13 +239,11 @@ class TournamentTeamImportService
     }
 
     /**
-     * Per-category meta from parsed rows: display name, T (distinct participating
-     * teams), and the smallest per-team distinct-player count.
      * @return array<string, array{name:string, T:int, min_players:int}>
      */
     private function categoryMeta(array $rows): array
     {
-        $acc = []; // catKey => ['name'=>, 'players'=>[teamKey=>[pNorm=>true]]]
+        $acc = [];
         foreach ($rows as $row) {
             $ck = Category::normalizeKey($row['category']);
             $tk = Player::normalize($row['team']);
@@ -236,7 +270,7 @@ class TournamentTeamImportService
         return $out;
     }
 
-    /** catKey => number of distinct participating teams (T), from parsed rows. */
+    /** catKey => number of distinct participating teams (T). */
     private function categoryTeamCounts(array $rows): array
     {
         $acc = [];
@@ -247,48 +281,46 @@ class TournamentTeamImportService
     }
 
     /**
-     * @param array<string, array{pairs?:mixed, matches?:mixed}> $pmMap  P/M per category_key (from the preview form).
-     * @return array{teams_created:int, categories_created:int, categories_configured:int, categories_invalid:int, players_added:int, players_already:int, leaders_set:int, rows:int}
+     * @param array<string, array{J?:mixed, tiers?:array}> $cfgMap  per category_key, from the preview form.
+     * @return array{teams_created:int, categories_created:int, categories_configured:int, categories_invalid:int, players_added:int, players_already:int, leaders_set:int, eligibility_set:int, rows:int}
      */
-    public function commit(Tournament $tournament, array $rows, array $pmMap = []): array
+    public function commit(Tournament $tournament, array $rows, array $cfgMap = []): array
     {
         $cats = $this->categoryIndex($tournament);
         $existingTeams = $tournament->teams()->get()->keyBy(fn ($t) => Player::normalize($t->name));
-        $teamCounts = $this->categoryTeamCounts($rows);           // catKey => T
-        $planner = new TeamRoundRobinPlanner();
-        $pmDone = [];                                             // catKey => true (applied once)
+        $teamCounts = $this->categoryTeamCounts($rows);
+        $planner = new TeamPlayerPlanner();
+        $cfgDone = [];
 
-        $r = ['teams_created' => 0, 'categories_created' => 0, 'categories_configured' => 0, 'categories_invalid' => 0, 'players_added' => 0, 'players_already' => 0, 'leaders_set' => 0, 'rows' => 0];
-        $resolved = [];      // tKey => TournamentTeam
-        $leaderSet = [];     // tKey => bool (leader already designated this run)
+        $r = ['teams_created' => 0, 'categories_created' => 0, 'categories_configured' => 0, 'categories_invalid' => 0, 'players_added' => 0, 'players_already' => 0, 'leaders_set' => 0, 'eligibility_set' => 0, 'rows' => 0];
+        $resolved = [];
+        $leaderSet = [];
 
         foreach ($rows as $row) {
             $catKey = Category::normalizeKey($row['category']);
             $category = $cats->get($catKey);
             if (! $category) {
-                // Create the category as team round-robin; the manager sets P/M after.
                 $category = $tournament->categories()->create([
                     'name'   => $row['category'],
                     'format' => \App\Enums\CategoryFormat::TeamRoundRobin->value,
                 ]);
+                $category->setRelation('pointTiers', collect());
                 $cats->put($catKey, $category);
                 $r['categories_created']++;
             }
 
-            // Apply P/M from the preview form (once per category), validated by the planner.
-            if (! isset($pmDone[$catKey]) && isset($pmMap[$catKey])) {
-                $pmDone[$catKey] = true;
-                $P = (int) ($pmMap[$catKey]['pairs'] ?? 0);
-                $M = (int) ($pmMap[$catKey]['matches'] ?? 0);
-                if ($P >= 1 && $M >= 1) {
-                    $T = $teamCounts[$catKey] ?? 0;
-                    if ($T >= 2 && $planner->validate($T, $P, $M)['valid']) {
-                        $category->update(['trr_pairs_per_team' => $P, 'trr_matches_per_pair' => $M]);
-                        $r['categories_configured']++;
-                    } else {
-                        $r['categories_invalid']++;   // left unconfigured; manager fixes in the category
-                    }
+            // Apply J + schedule from the preview form (once per category), validated.
+            if (! isset($cfgDone[$catKey]) && isset($cfgMap[$catKey])) {
+                $cfgDone[$catKey] = true;
+                $applied = $this->applyCategoryConfig($planner, $category, $cfgMap[$catKey], $teamCounts[$catKey] ?? 0);
+                if ($applied === true) {
+                    $r['categories_configured']++;
+                    $category->load('pointTiers');
+                    $cats->put($catKey, $category);
+                } elseif ($applied === false) {
+                    $r['categories_invalid']++;
                 }
+                // null = nothing submitted for this category; leave as-is.
             }
 
             $tKey = Player::normalize($row['team']);
@@ -306,7 +338,6 @@ class TournamentTeamImportService
             }
             $team = $resolved[$tKey];
 
-            // Resolve/create player (system-wide dedupe by normalized name).
             $pNorm = Player::normalize($row['name']);
             $player = Player::where('normalized_name', $pNorm)->first();
             if (! $player) {
@@ -317,23 +348,31 @@ class TournamentTeamImportService
                 ]);
             }
 
-            // Roster entry (team, category, player), idempotent.
-            $existed = TeamRosterEntry::where('tournament_team_id', $team->id)
-                ->where('category_id', $category->id)
-                ->where('player_id', $player->id)
-                ->exists();
-            if ($existed) {
+            // Roster entry (team, category, player), idempotent — keep the model.
+            $entry = TeamRosterEntry::firstOrNew([
+                'tournament_team_id' => $team->id,
+                'category_id' => $category->id,
+                'player_id' => $player->id,
+            ]);
+            if ($entry->exists) {
                 $r['players_already']++;
             } else {
-                TeamRosterEntry::create([
-                    'tournament_team_id' => $team->id,
-                    'category_id' => $category->id,
-                    'player_id' => $player->id,
-                ]);
+                $entry->save();
                 $r['players_added']++;
             }
 
-            // Leader designation — first leader row per team wins.
+            // Per-player eligibility: map listed point values → this category's
+            // tier ids. Only when the row explicitly provided eligibility.
+            if ($row['eligibility'] !== null) {
+                $tierIds = $category->pointTiers
+                    ->whereIn('points', $row['eligibility'])
+                    ->pluck('id')->map(fn ($i) => (int) $i)->values()->all();
+                if (! empty($tierIds)) {
+                    $entry->pointTiers()->sync($tierIds);
+                    $r['eligibility_set']++;
+                }
+            }
+
             if ($row['leader'] && empty($leaderSet[$tKey])) {
                 $team->update([
                     'leader_name'  => $row['name'],
@@ -349,5 +388,55 @@ class TournamentTeamImportService
         }
 
         return $r;
+    }
+
+    /**
+     * Apply a category's J + tier schedule from the preview form. Returns true
+     * (applied), false (invalid — left as-is), or null (nothing submitted).
+     */
+    private function applyCategoryConfig(TeamPlayerPlanner $planner, Category $category, array $cfg, int $T): ?bool
+    {
+        $J = (int) ($cfg['J'] ?? 0);
+        $tiersIn = [];
+        foreach ((array) ($cfg['tiers'] ?? []) as $row) {
+            $pts = (int) ($row['points'] ?? 0);
+            $cnt = (int) ($row['count'] ?? 0);
+            if ($pts >= 1 && $cnt >= 1) {
+                $tiersIn[] = ['points' => $pts, 'count' => $cnt];
+            }
+        }
+
+        if ($J < 2 && empty($tiersIn)) {
+            return null; // nothing to apply
+        }
+
+        // Distinct point values only.
+        $pointVals = array_map(fn ($t) => $t['points'], $tiersIn);
+        if (count($pointVals) !== count(array_unique($pointVals))) {
+            return false;
+        }
+
+        if ($J < 2 || empty($tiersIn) || $T < 2) {
+            return false;
+        }
+
+        $spec = ['T' => $T, 'J' => $J, 'tiers' => $tiersIn];
+        if (! $planner->validate($spec)['valid']) {
+            return false;
+        }
+
+        $category->update(['trr_players_per_team' => $J]);
+        // Replace the schedule.
+        CategoryPointTier::where('category_id', $category->id)->delete();
+        foreach ($tiersIn as $i => $t) {
+            CategoryPointTier::create([
+                'category_id' => $category->id,
+                'points' => $t['points'],
+                'matches_per_player' => $t['count'],
+                'sort_order' => $i,
+            ]);
+        }
+
+        return true;
     }
 }
