@@ -2,93 +2,6 @@
 
 @section('title', 'Portal del líder · ' . $team->name)
 
-@push('head')
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js@10.2.0/public/assets/styles/choices.min.css">
-<script src="https://cdn.jsdelivr.net/npm/choices.js@10.2.0/public/assets/scripts/choices.min.js"></script>
-<style>
-    /* Let the dropdown escape the card instead of being clipped. */
-    .trr-leader .tc-card, .trr-leader .tc-card__body { overflow: visible; }
-    .trr-leader .choices { margin-bottom: 0; }
-    .trr-leader .choices.is-open, .trr-leader .choices.is-open .choices__list--dropdown { z-index: 80; }
-    /* Theme via app tokens so light + dark both look right. */
-    .trr-leader .choices__inner {
-        background: var(--surface); border: 1px solid var(--border); color: var(--text);
-        min-height: 38px; padding: 4px 8px; font-size: 14px; border-radius: var(--radius, 8px);
-    }
-    .trr-leader .choices__list--single .choices__item,
-    .trr-leader .choices__list--dropdown .choices__item { color: var(--text); }
-    .trr-leader .choices__list--dropdown {
-        background: var(--surface); border: 1px solid var(--border);
-    }
-    .trr-leader .choices__list--dropdown .choices__item--selectable.is-highlighted,
-    .trr-leader .choices__list--dropdown .choices__item.is-highlighted {
-        background: var(--bg-subtle); color: var(--text);
-    }
-    /* Search box inside the dropdown — Choices ships it light with a grey bottom
-       border; retheme it so it blends in dark mode. */
-    .trr-leader .choices__list--dropdown .choices__input,
-    .trr-leader .choices__input {
-        background: var(--bg-subtle);
-        color: var(--text);
-        border: 0;
-        border-bottom: 1px solid var(--border);
-    }
-    .trr-leader .choices__list--dropdown .choices__input::placeholder { color: var(--text-muted); opacity: 1; }
-    .trr-leader .choices__placeholder { color: var(--text-muted); opacity: 1; }
-    .trr-leader .choices[data-type*="select-one"]::after { border-color: var(--text-muted) transparent transparent transparent; }
-    .trr-leader .choices[data-type*="select-one"].is-open::after { border-color: transparent transparent var(--text-muted); }
-</style>
-<script>
-(function () {
-    function initForms() {
-        // Wait until the CDN script has executed (avoids the "one side loads" race).
-        if (typeof window.Choices === 'undefined') { setTimeout(initForms, 50); return; }
-
-        document.querySelectorAll('.trr-pair-form').forEach(function (form) {
-            if (form.dataset.trrInit) return;                 // guard against double-init
-            var selects = form.querySelectorAll('select.trr-select');
-            if (selects.length !== 2) return;
-            form.dataset.trrInit = '1';
-
-            // Full player pool (both selects start identical).
-            var pool = Array.prototype.slice.call(selects[0].options)
-                .filter(function (o) { return o.value !== ''; })
-                .map(function (o) { return { value: o.value, label: o.textContent }; });
-
-            var insts = [];
-            Array.prototype.forEach.call(selects, function (sel) {
-                insts.push(new Choices(sel, {
-                    searchEnabled: true, shouldSort: false, itemSelectText: '', allowHTML: false,
-                    searchPlaceholderValue: 'Buscar jugador…', noResultsText: 'Sin coincidencias',
-                }));
-            });
-
-            var busy = false;
-            function setPool(inst, keep, exclude) {
-                var list = [{ value: '', label: '—' }];
-                pool.forEach(function (o) {
-                    if (o.value === exclude) return;          // hide the partner's current pick
-                    list.push({ value: o.value, label: o.label });
-                });
-                inst.setChoices(list, 'value', 'label', true);
-                if (keep) { try { inst.setChoiceByValue(keep); } catch (e) {} }
-            }
-            function rebuild() {
-                if (busy) return; busy = true;
-                var v0 = selects[0].value, v1 = selects[1].value;
-                setPool(insts[0], v0, v1);
-                setPool(insts[1], v1, v0);
-                busy = false;
-            }
-            selects[0].addEventListener('change', rebuild);
-            selects[1].addEventListener('change', rebuild);
-        });
-    }
-    document.addEventListener('DOMContentLoaded', initForms);
-})();
-</script>
-@endpush
-
 @section('content')
 <div class="pp trr-leader">
     <div class="pp-head">
@@ -97,7 +10,7 @@
                 Portal del líder · {{ $team->tournament->name }}@if($team->region) · {{ $team->region }}@endif
             </div>
             <h1>{{ $team->name }}</h1>
-            <p>Arma las parejas de tu equipo en cada categoría. Los jugadores vienen del registro de la organización.</p>
+            <p>Define la <strong>disponibilidad</strong> de tus jugadores y en qué <strong>valores de puntos</strong> juega cada uno. Las parejas y el rol los genera la organización.</p>
         </div>
     </div>
 
@@ -114,69 +27,139 @@
             <h2 class="h5">Aún no hay categorías por equipos</h2>
             <p style="color:var(--text-muted);">La organización todavía no configura categorías de round-robin por equipos.</p>
         </div>
-        @endif
+        @else
 
+        {{-- ============================ AVAILABILITY ============================ --}}
+        <div class="tc-card" id="disponibilidad" style="margin-bottom:1.25rem;"><div class="tc-card__body">
+            <strong>Disponibilidad</strong>
+            <div style="font-size:13px;color:var(--text-muted);margin:.25rem 0 .75rem;">
+                Marca «No disp.» un día en que el jugador no puede, o acota un horario (desde / hasta). Vacío = disponible todo el día.
+            </div>
+
+            @if(empty($days))
+            <div style="color:var(--text-muted);font-size:14px;">El torneo aún no tiene fechas definidas.</div>
+            @elseif($players->isEmpty())
+            <div style="color:var(--text-muted);font-size:14px;">Aún no hay jugadores en el roster del equipo.</div>
+            @else
+            <form method="POST" action="{{ route('tournament.team.availability.save') }}">
+                @csrf
+                <div style="overflow-x:auto;">
+                    <table class="table" style="font-size:13px;min-width:{{ 180 + count($days) * 190 }}px;">
+                        <thead>
+                            <tr>
+                                <th style="min-width:160px;">Jugador</th>
+                                @foreach($days as $d)
+                                <th style="min-width:180px;">{{ ucfirst($d->locale('es')->isoFormat('ddd D MMM')) }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($players as $pl)
+                            <tr>
+                                <td style="vertical-align:middle;">{{ $pl->name }}</td>
+                                @foreach($days as $d)
+                                    @php
+                                        $ds = $d->toDateString();
+                                        $cell = $avail[$pl->id][$ds] ?? ['off'=>false,'from'=>'','until'=>''];
+                                    @endphp
+                                    <td x-data="{ off: {{ $cell['off'] ? 'true' : 'false' }} }">
+                                        <label style="display:flex;align-items:center;gap:.3rem;font-size:12px;margin-bottom:.25rem;">
+                                            <input type="checkbox" name="avail[{{ $pl->id }}][{{ $ds }}][off]" value="1" x-model="off"> No disp.
+                                        </label>
+                                        <div class="d-flex gap-1" :style="off ? 'opacity:.4' : ''">
+                                            <input type="time" name="avail[{{ $pl->id }}][{{ $ds }}][from]" value="{{ $cell['from'] }}"
+                                                :disabled="off" class="form-control form-control-sm" style="border-radius:var(--radius);" title="Desde">
+                                            <input type="time" name="avail[{{ $pl->id }}][{{ $ds }}][until]" value="{{ $cell['until'] }}"
+                                                :disabled="off" class="form-control form-control-sm" style="border-radius:var(--radius);" title="Hasta">
+                                        </div>
+                                    </td>
+                                @endforeach
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <button class="btn btn-accent btn-sm mt-2">Guardar disponibilidad</button>
+            </form>
+            @endif
+        </div></div>
+
+        {{-- ============================ ELIGIBILITY ============================ --}}
         @foreach($categories as $category)
             @php
                 $catRoster = ($roster[$category->id] ?? collect())->map->player->filter()->sortBy('name')->values();
-                $catPairs = $pairs[$category->id] ?? collect();
-                $P = (int) ($category->trr_pairs_per_team ?? 0);
-                $usedIds = $catPairs->flatMap(fn($p) => [$p->player1_id, $p->player2_id])->all();
-                $available = $catRoster->whereNotIn('id', $usedIds)->values();
-                $canAdd = $catPairs->count() < $P;
+                $catTiers = $category->pointTiers;
+                $eligInit = [];
+                foreach ($catRoster as $pl) {
+                    $set = $eligibility[$category->id][$pl->id] ?? [];
+                    foreach ($catTiers as $tier) {
+                        $eligInit[$pl->id][$tier->id] = empty($set) ? true : in_array((int) $tier->id, $set, true);
+                    }
+                }
+                $tiersJs = $catTiers->map(fn($t) => ['id'=>(int)$t->id,'points'=>(int)$t->points,'count'=>(int)$t->matches_per_player])->values();
             @endphp
-            <div class="tc-card" style="margin-bottom:1rem;"><div class="tc-card__body">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                    <strong>{{ $category->name }}</strong>
-                    <span style="font-size:13px;color:var(--text-muted);">{{ $catPairs->count() }} / {{ $P }} parejas</span>
+            <div class="tc-card" id="cat-{{ $category->id }}" style="margin-bottom:1rem;"><div class="tc-card__body">
+                <strong>{{ $category->name }}</strong>
+                <div style="font-size:13px;color:var(--text-muted);margin:.25rem 0 .5rem;">
+                    Marca en qué valores de puntos puede jugar cada jugador. Sin marcar nada = juega todos los valores.
                 </div>
 
                 @if($catRoster->isEmpty())
                 <div style="color:var(--text-muted);font-size:14px;">Sin jugadores en el roster de esta categoría todavía.</div>
+                @elseif($catTiers->isEmpty())
+                <div style="color:var(--text-muted);font-size:14px;">Esta categoría aún no tiene esquema de puntos configurado.</div>
                 @else
-                    @forelse($catPairs as $pair)
-                    <div class="d-flex justify-content-between align-items-center" style="padding:.4rem 0;border-bottom:1px solid var(--border);">
-                        <span>{{ $pair->player1?->name }} / {{ $pair->player2?->name }}</span>
-                        <form method="POST" action="{{ route('tournament.team.pairs.remove', $pair) }}"
-                              onsubmit="return confirm('¿Quitar esta pareja?');">
-                            @csrf @method('DELETE')
-                            <button class="btn btn-soft btn-sm text-danger"><i class="fa-solid fa-xmark"></i></button>
-                        </form>
+                <form method="POST" action="{{ route('tournament.team.eligibility.save') }}"
+                    x-data="{ elig: {{ \Illuminate\Support\Js::from($eligInit) }}, tiers: {{ \Illuminate\Support\Js::from($tiersJs) }}, count(tid){ let n=0; for(const pid in this.elig){ if(this.elig[pid][tid]) n++; } return n; }, tierOk(tid,c){ let e=this.count(tid); return e>=2 && (e*c)%2===0; }, tierMatches(tid,c){ let e=this.count(tid); if(!this.tierOk(tid,c)) return 0; return Math.floor(e*c/2); } }">
+                    @csrf
+                    <input type="hidden" name="category_id" value="{{ $category->id }}">
+                    <div style="overflow-x:auto;">
+                        <table class="table" style="font-size:13px;">
+                            <thead>
+                                <tr>
+                                    <th style="min-width:160px;">Jugador</th>
+                                    @foreach($catTiers as $tier)
+                                    <th style="text-align:center;min-width:90px;">{{ $tier->points }} pts</th>
+                                    @endforeach
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($catRoster as $pl)
+                                <tr>
+                                    <td style="vertical-align:middle;">{{ $pl->name }}</td>
+                                    @foreach($catTiers as $tier)
+                                    <td style="text-align:center;vertical-align:middle;">
+                                        <input type="checkbox" name="elig[{{ $pl->id }}][]" value="{{ $tier->id }}"
+                                            x-model="elig[{{ $pl->id }}][{{ $tier->id }}]" class="form-check-input">
+                                    </td>
+                                    @endforeach
+                                </tr>
+                                @endforeach
+                                <tr style="border-top:2px solid var(--border);">
+                                    <td style="font-size:12px;color:var(--text-muted);vertical-align:middle;">Habilitados → partidos (en este equipo)</td>
+                                    @foreach($catTiers as $tier)
+                                    <td style="text-align:center;font-size:12px;" x-data>
+                                        <template x-if="tierOk({{ $tier->id }}, {{ (int) $tier->matches_per_player }})">
+                                            <span style="color:var(--text-muted);"><span x-text="count({{ $tier->id }})"></span> → <strong x-text="tierMatches({{ $tier->id }}, {{ (int) $tier->matches_per_player }})"></strong></span>
+                                        </template>
+                                        <template x-if="!tierOk({{ $tier->id }}, {{ (int) $tier->matches_per_player }})">
+                                            <span style="color:var(--danger-text);"><span x-text="count({{ $tier->id }})"></span> · impar</span>
+                                        </template>
+                                    </td>
+                                    @endforeach
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
-                    @empty
-                    <div style="color:var(--text-muted);font-size:14px;margin-bottom:.5rem;">Aún no has armado parejas.</div>
-                    @endforelse
-
-                    @if($canAdd && $available->count() >= 2)
-                    <form method="POST" action="{{ route('tournament.team.pairs.add') }}" class="row g-2 align-items-end mt-2 trr-pair-form">
-                        @csrf
-                        <input type="hidden" name="category_id" value="{{ $category->id }}">
-                        <div class="col-5">
-                            <label class="form-label" style="font-size:12px;">Jugador 1</label>
-                            <select name="player1_id" class="form-select form-select-sm trr-select" required>
-                                <option value="">—</option>
-                                @foreach($available as $pl)<option value="{{ $pl->id }}">{{ $pl->name }}</option>@endforeach
-                            </select>
-                        </div>
-                        <div class="col-5">
-                            <label class="form-label" style="font-size:12px;">Jugador 2</label>
-                            <select name="player2_id" class="form-select form-select-sm trr-select" required>
-                                <option value="">—</option>
-                                @foreach($available as $pl)<option value="{{ $pl->id }}">{{ $pl->name }}</option>@endforeach
-                            </select>
-                        </div>
-                        <div class="col-2">
-                            <button class="btn btn-accent btn-sm w-100"><i class="fa-solid fa-plus"></i></button>
-                        </div>
-                    </form>
-                    @elseif(! $canAdd)
-                    <div style="color:var(--text-muted);font-size:13px;margin-top:.5rem;">Ya alcanzaste el máximo de parejas ({{ $P }}).</div>
-                    @elseif($available->count() < 2)
-                    <div style="color:var(--text-muted);font-size:13px;margin-top:.5rem;">No quedan jugadores libres para formar otra pareja.</div>
-                    @endif
+                    <div style="font-size:12px;color:var(--text-muted);margin-bottom:.5rem;">
+                        «impar» = la cantidad de habilitados × partidos no es par en tu equipo, no se pueden emparejar. El balance final entre equipos lo revisa la organización al generar el rol.
+                    </div>
+                    <button class="btn btn-accent btn-sm">Guardar elegibilidad</button>
+                </form>
                 @endif
             </div></div>
         @endforeach
+        @endif
 
         <form method="POST" action="{{ route('tournament.team.exit') }}" class="mt-3">
             @csrf

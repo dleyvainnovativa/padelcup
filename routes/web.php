@@ -423,8 +423,8 @@ Route::get('/anuncio/{ad}/impresion', [\App\Http\Controllers\Admin\AdController:
 // Team-event leader portal (magic link → session-scoped to one team). Public, no account.
 Route::get('/equipo-torneo/{token}', [\App\Http\Controllers\TeamRoundRobin\LeaderPortalController::class, 'enter'])->name('tournament.team.enter');
 Route::get('/equipo-torneo', [\App\Http\Controllers\TeamRoundRobin\LeaderPortalController::class, 'home'])->name('tournament.team.home');
-Route::post('/equipo-torneo/parejas', [\App\Http\Controllers\TeamRoundRobin\LeaderPortalController::class, 'addPair'])->name('tournament.team.pairs.add');
-Route::delete('/equipo-torneo/parejas/{pair}', [\App\Http\Controllers\TeamRoundRobin\LeaderPortalController::class, 'removePair'])->name('tournament.team.pairs.remove');
+Route::post('/equipo-torneo/elegibilidad', [\App\Http\Controllers\TeamRoundRobin\LeaderPortalController::class, 'saveEligibility'])->name('tournament.team.eligibility.save');
+Route::post('/equipo-torneo/disponibilidad', [\App\Http\Controllers\TeamRoundRobin\LeaderPortalController::class, 'saveAvailability'])->name('tournament.team.availability.save');
 Route::post('/equipo-torneo/salir', [\App\Http\Controllers\TeamRoundRobin\LeaderPortalController::class, 'exit'])->name('tournament.team.exit');
 
 Route::get('/t/{tournament}/posiciones-equipos', [\App\Http\Controllers\TeamRoundRobin\PublicLeaderboardController::class, 'show'])->name('public.teamrr.leaderboard');
