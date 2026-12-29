@@ -36,6 +36,7 @@ class GameMatch extends Model
         'sets',
         'winner_pair_id',
         'team_points',
+        'point_tier_id',
         'incident_note',
         'proposed_by',
         'confirmed_by',
@@ -76,6 +77,11 @@ class GameMatch extends Model
     public function winner()
     {
         return $this->belongsTo(Pair::class, 'winner_pair_id');
+    }
+    /** The points tier this match belongs to (team-player format; null otherwise). */
+    public function pointTier()
+    {
+        return $this->belongsTo(\App\Models\CategoryPointTier::class, 'point_tier_id');
     }
 
     /** The losing pair id of a decided match (null if undecided). */

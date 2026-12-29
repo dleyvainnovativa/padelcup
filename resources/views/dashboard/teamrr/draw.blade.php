@@ -26,40 +26,40 @@
         <div>
             <h2 class="h5 mb-1">Configuración</h2>
             <div class="page-sub">
-                Parejas por equipo (P): <strong>{{ $readiness['P'] ?? '—' }}</strong> ·
-                Partidos por pareja (M): <strong>{{ $readiness['M'] ?? '—' }}</strong> ·
+                Jugadores por equipo (J): <strong>{{ $readiness['J'] ?? '—' }}</strong> ·
                 Equipos (T): <strong>{{ $readiness['T'] }}</strong>
-                @if($readiness['ready'])
-                 · Por enfrentamiento (K): <strong>{{ $readiness['K'] }}</strong> · Total: <strong>{{ $readiness['total'] }}</strong>
-                @endif
+                @if($readiness['ready']) · Total de partidos: <strong>{{ $readiness['total'] }}</strong>@endif
             </div>
+            @if(!empty($readiness['tiers']))
+            <div class="d-flex flex-wrap gap-1 mt-2">
+                @foreach($readiness['tiers'] as $tier)
+                <span class="badge bg-secondary-subtle text-secondary">{{ $tier['points'] }} pts × {{ $tier['count'] }}/jugador</span>
+                @endforeach
+            </div>
+            @endif
         </div>
-        <a href="{{ route('categories.edit', [$tournament, $category]) }}" class="btn btn-soft btn-sm"><i class="fa-solid fa-pen me-1"></i> Editar P/M</a>
+        <a href="{{ route('categories.edit', [$tournament, $category]) }}" class="btn btn-soft btn-sm"><i class="fa-solid fa-pen me-1"></i> Editar J / esquema</a>
     </div>
 
     <table class="table align-middle mb-0" style="max-width:420px;">
-        <thead><tr><th>Equipo</th><th class="text-center">Parejas</th></tr></thead>
+        <thead><tr><th>Equipo</th><th class="text-center">Jugadores</th></tr></thead>
         <tbody>
             @foreach($readiness['teams'] as $t)
             <tr>
                 <td>{{ $t['name'] }}</td>
                 <td class="text-center">
-                    @if($readiness['P'] !== null && $t['pairs'] === 0)
+                    @if($readiness['J'] !== null && $t['players'] === 0)
                         <span class="badge bg-secondary-subtle text-secondary">0</span>
                     @elseif($t['ok'])
-                        <span class="badge bg-success-subtle text-success">{{ $t['pairs'] }} ✓</span>
+                        <span class="badge bg-success-subtle text-success">{{ $t['players'] }} ✓</span>
                     @else
-                        <span class="badge bg-warning-subtle text-warning">{{ $t['pairs'] }} / {{ $readiness['P'] }}</span>
+                        <span class="badge bg-warning-subtle text-warning">{{ $t['players'] }} / {{ $readiness['J'] }}</span>
                     @endif
                 </td>
             </tr>
             @endforeach
         </tbody>
     </table>
-
-    @if(!empty($readiness['allowed']))
-    <div class="page-sub mt-2">Valores permitidos de M: <strong>{{ implode(', ', $readiness['allowed']) }}</strong>.</div>
-    @endif
 </div></div>
 
 {{-- Generate / status --}}
@@ -73,7 +73,7 @@
                 : 'Todo listo para generar el rol.' }}
         </div>
         <form method="POST" action="{{ route('draw.teamrr.generate', [$tournament, $category]) }}"
-              @if($readiness['existing_matches'] > 0) onsubmit="return confirm('¿Regenerar el rol? Se reemplazan los partidos actuales (sin resultados).');" @endif>
+              @if($readiness['existing_matches'] > 0) onsubmit="return confirm('¿Regenerar el rol? Se reemplazan los partidos y las parejas actuales (sin resultados).');" @endif>
             @csrf
             <button class="btn btn-accent">
                 <i class="fa-solid fa-wand-magic-sparkles me-1"></i>
@@ -90,11 +90,12 @@
 <div class="tc-card"><div class="tc-card__body">
     <h2 class="h6 mb-3">Partidos ({{ $matches->count() }})</h2>
     <table class="table align-middle mb-0">
-        <thead><tr><th>#</th><th>Pareja A</th><th></th><th>Pareja B</th><th>Estado</th></tr></thead>
+        <thead><tr><th>#</th><th class="text-center">Pts</th><th>Pareja A</th><th></th><th>Pareja B</th><th>Estado</th></tr></thead>
         <tbody>
             @foreach($matches as $i => $m)
             <tr>
                 <td style="color:var(--text-faint);">{{ $i + 1 }}</td>
+                <td class="text-center"><span class="badge bg-accent-subtle text-accent">{{ $m->pointTier?->points ?? '—' }}</span></td>
                 <td>{{ $m->pairA?->name() }} <span class="page-sub">· {{ $m->pairA?->team?->name }}</span></td>
                 <td class="text-center" style="color:var(--text-faint);">vs</td>
                 <td>{{ $m->pairB?->name() }} <span class="page-sub">· {{ $m->pairB?->team?->name }}</span></td>
@@ -103,7 +104,7 @@
             @endforeach
         </tbody>
     </table>
-    <div class="page-sub mt-2">Programa estos partidos en el calendario y captura resultados en la mesa de control como cualquier otro partido.</div>
+    <div class="page-sub mt-2">Programa estos partidos en el calendario y captura resultados en la mesa de control como cualquier otro partido. El valor en puntos de cada partido se define por su entrada de puntos (y, opcionalmente, por horario — Fase 5).</div>
 </div></div>
 @endif
 @endsection
